@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>科学教师 AI 教学实战演练</title>
+<script>
+/* Dependency-free radar renderer for the five-dimension original report.
+   Implements only the Chart constructor and configuration used by this assessment. */
+window.Chart = class {
+  constructor(ctx, config) {
+    const canvas = ctx.canvas, names=config.data.labels, values=config.data.datasets[0].data;
+    const draw=()=>{
+      const width=Math.min(420,canvas.parentElement.clientWidth||320), height=width;
+      const dpr=window.devicePixelRatio||1;
+      canvas.style.width=width+'px';canvas.style.height=height+'px';
+      canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const c=width/2, r=width*.30, n=names.length;
+      const pos=(i,f)=>[c+Math.sin(i*Math.PI*2/n)*r*f,c-Math.cos(i*Math.PI*2/n)*r*f];
+      const path=f=>{ctx.beginPath();for(let i=0;i<n;i++){const p=pos(i,typeof f==='number'?f:f[i]);i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.closePath();};
+      ctx.strokeStyle='rgba(0,0,0,.10)';ctx.lineWidth=1;
+      for(let j=1;j<=5;j++){path(j/5);ctx.stroke();}
+      for(let i=0;i<n;i++){ctx.beginPath();ctx.moveTo(c,c);ctx.lineTo(...pos(i,1));ctx.stroke();}
+      path(values.map(v=>Math.max(0,Math.min(100,v))/100));ctx.fillStyle='rgba(37,99,235,.18)';ctx.fill();ctx.strokeStyle='#2563eb';ctx.lineWidth=2;ctx.stroke();
+      for(let i=0;i<n;i++){const [x,y]=pos(i,values[i]/100);ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fillStyle='#2563eb';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();}
+      ctx.font='13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#374151';
+      names.forEach((name,i)=>{const [x,y]=pos(i,1.30);ctx.fillText(name,x,y);});
+      canvas.setAttribute('role','img');canvas.setAttribute('aria-label',names.map((name,i)=>name+': '+values[i]+'%').join('，'));
+    };
+    draw();if(window.ResizeObserver)new ResizeObserver(draw).observe(canvas.parentElement);
+  }
+};
+
+</script>
+<style>
+:root{
+  --primary:#2563eb; --primary-light:#eff6ff; --bg:#f3f4f6; --card:#fff;
+  --text:#1f2937; --muted:#6b7280; --border:#e5e7eb;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+body{background:var(--bg);color:var(--text);line-height:1.65}
+.topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--border);padding:12px 20px}
+.topbar-inner{max-width:920px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-size:16px;font-weight:700;color:var(--primary)}
+.progress-wrap{flex:1;max-width:360px}
+.progress-bg{height:8px;background:var(--border);border-radius:99px;overflow:hidden}
+.progress-bar{height:100%;width:0;background:var(--primary);transition:width .35s}
+.step-label{font-size:12px;color:var(--muted);white-space:nowrap}
+.page{max-width:920px;margin:0 auto;padding:22px 16px 60px}
+.ai-bubble{background:#fff;border:1px solid var(--border);border-radius:16px 16px 16px 4px;padding:18px 20px;margin-bottom:18px;box-shadow:0 2px 8px rgba(0,0,0,.03)}
+.ai-bubble .name{font-size:12px;color:var(--primary);font-weight:700;margin-bottom:6px;display:block}
+.scene-tag{display:inline-block;background:#e0e7ff;color:#3730a3;font-size:12px;font-weight:700;padding:3px 9px;border-radius:6px;margin-bottom:10px}
+.quote{background:#f8fafc;border-left:4px solid var(--primary);padding:12px 14px;border-radius:8px;margin:12px 0}
+.quote p{margin:5px 0}
+.panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 2px 10px rgba(0,0,0,.03)}
+.panel h3{font-size:16px;margin-bottom:6px;color:#111827}
+.panel .hint{font-size:13px;color:var(--muted);margin-bottom:12px}
+.q-block{border-top:1px dashed var(--border);padding-top:16px;margin-top:16px}
+.q-block:first-of-type{border-top:none;padding-top:0;margin-top:0}
+.q-title{font-weight:700;margin-bottom:10px;font-size:15px}
+.chip-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.chip{border:1px solid var(--border);background:#fff;border-radius:10px;padding:12px;cursor:pointer;transition:.18s;font-size:14px;text-align:left;line-height:1.5}
+.chip:hover{background:var(--primary-light);border-color:#bfdbfe}
+.chip.selected{border-color:var(--primary);background:var(--primary-light);box-shadow:0 0 0 1px var(--primary)}
+.option-row{display:flex;flex-direction:column;gap:8px}
+.option-btn{border:1px solid var(--border);background:#fff;border-radius:10px;padding:11px 13px;text-align:left;cursor:pointer;font-size:14px;transition:.18s}
+.option-btn:hover{background:var(--primary-light)}
+.option-btn.selected{border-color:var(--primary);background:var(--primary-light);box-shadow:0 0 0 1px var(--primary)}
+.small-select,.small-input{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:#fff}
+.small-select:focus,.small-input:focus{outline:none;border-color:var(--primary)}
+textarea{width:100%;min-height:110px;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:14px;line-height:1.6;resize:vertical}
+textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #dbeafe}
+.match-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;margin-bottom:8px}
+.match-label{font-size:14px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px}
+.multi-list{display:flex;flex-direction:column;gap:8px}
+.multi-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;cursor:pointer;font-size:14px}
+.multi-item input{margin-top:3px}
+.multi-item.checked{border-color:var(--primary);background:var(--primary-light)}
+.footer-actions{display:flex;justify-content:space-between;gap:12px;margin-top:22px}
+.btn{border:none;border-radius:10px;padding:11px 20px;font-size:15px;cursor:pointer;transition:.2s}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:#1d4ed8}
+.btn-primary:disabled{background:#cbd5e1;cursor:not-allowed}
+.btn-ghost{background:#fff;border:1px solid var(--border);color:var(--text)}
+.btn-ghost:hover{background:#f9fafb}
+.sort-list{display:flex;flex-direction:column;gap:8px}
+.sort-item{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff}
+.sort-item .num{width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none}
+.sort-controls{display:flex;gap:6px;margin-left:auto}
+.sort-controls button{border:1px solid var(--border);background:#fff;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:13px}
+.hot-zone{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:14px;line-height:2;font-size:14px}
+.hot-span{cursor:pointer;padding:3px 5px;border-radius:5px;transition:.15s;border-bottom:2px dashed transparent}
+.hot-span:hover{background:#e0e7ff}
+.hot-span.marked{background:#fee2e2;border-bottom-color:#ef4444}
+.result-page{display:none;max-width:860px;margin:0 auto;padding:26px 16px 70px}
+.result-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:28px;box-shadow:0 4px 18px rgba(0,0,0,.05)}
+.result-card h1{font-size:22px;color:var(--primary);text-align:center;margin-bottom:8px}
+.result-sub{text-align:center;color:var(--muted);font-size:14px;margin-bottom:18px}
+.chart-box{max-width:420px;margin:18px auto 24px}
+.dim-list{display:flex;flex-direction:column;gap:12px}
+.dim-card{background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.dim-card h4{font-size:15px;margin-bottom:4px;color:#111827}
+.dim-card p{font-size:14px;color:#4b5563}
+.dim-card .tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
+.tag-high{background:#dcfce7;color:#166534}
+.tag-mid{background:#dbeafe;color:#1e40af}
+.tag-low{background:#fef3c7;color:#92400e}
+@media (max-width:640px){.match-row{grid-template-columns:1fr}.sort-controls{margin-left:0}.topbar-inner{flex-wrap:wrap}.progress-wrap{max-width:none;order:3;flex-basis:100%}}
+</style>
+</head>
+<body>
+
+<div class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <div class="brand">AI 辅助科学教学实战演练</div>
+    <div class="progress-wrap">
+      <div class="progress-bg"><div class="progress-bar" id="progressBar"></div></div>
+    </div>
+    <div class="step-label" id="stepLabel">任务一 / 共四步</div>
+  </div>
+</div>
+
+<aside id="researchNotice" style="max-width:920px;margin:16px auto 0;padding:0 16px;color:#4b5563;font-size:13px">本演练将记录作答内容、成绩和用时，用于研究汇总。请勿在文本题中填写真实姓名、联系方式或学生个人信息。提交后结果将自动保存。</aside>
+<div class="page" id="taskPage"></div>
+
+<div class="result-page" id="resultPage">
+  <div class="result-card">
+    <h1>实战演练诊断报告</h1>
+    <p class="result-sub" id="resultSub"></p>
+    <section id="submissionStatus" role="status" aria-live="polite" style="padding:12px;margin:12px 0;border:1px solid #e5e7eb;border-radius:10px;background:#f8fafc"></section>
+    <div class="chart-box"><canvas id="radarChart"></canvas></div>
+    <div class="dim-list" id="dimList"></div>
+    <div class="footer-actions" style="justify-content:center">
+      <button class="btn btn-ghost" onclick="location.reload()">重新体验</button>
+    </div>
+  </div>
+</div>
+
+<style>[hidden]{display:none!important}</style>
+<script>
+window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/assessment-api";
+</script>
+<script>
+(() => {
+ const key='competence-pending-v2';
+ let pending=null,busy=false,inviteCode=null,started=0;
+ const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+ let attemptId=uuid();
+ try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
+ async function request(path,payload){
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
+  try{const r=await fetch((window.RESEARCH_API_BASE||'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});const data=await r.json();return {r,data}}finally{clearTimeout(timer)}
+ }
+ function display(msg,retry=false){
+  const node=document.getElementById('submissionStatus');if(!node)return;
+  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b)}
+ }
+ async function transmit(){
+  const {r,data}=await request('/api/submissions',pending);
+  if(r.ok&&data.accepted===true&&data.attemptId===pending.attemptId){const id=pending.attemptId;pending=null;try{sessionStorage.removeItem(key)}catch{};return {id}}
+  if(data.error==='CODE_USED')return {used:true};
+  throw Error(data.error||'未确认');
+ }
+ async function send(){
+  if(busy||!pending)return;busy=true;display('正在保存研究记录，请稍候…');
+  try{const result=await transmit();if(result.used)display('此匿名参与码已提交过其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
+  catch{display('尚未确认保存。请勿关闭本页，检查网络后重试。您的诊断报告仍可查看。',true)}
+  finally{busy=false}
+ }
+ window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
+ window.researchSubmit=(state,scores)=>{
+  if(!inviteCode){display('尚未验证参与码，无法保存。请联系研究负责人。');return}
+  if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
+  pending={inviteCode,attemptId,assessmentVersion:'original-v1',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
+  try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
+  send();
+ };
+ document.addEventListener('DOMContentLoaded',()=>{
+  const page=document.getElementById('taskPage'),notice=document.getElementById('researchNotice');
+  page.hidden=true;page.inert=true;
+  const panel=document.createElement('section');panel.style.cssText='max-width:640px;margin:28px auto;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-sizing:border-box';
+  panel.innerHTML='<h2 style="margin:0 0 12px;color:#17263d;font-size:22px">开始匿名演练</h2><p style="font-size:14px;line-height:1.6;color:#4b5563">请输入研究负责人发放的一次性参与码。系统不要求姓名、手机号或学校信息；请勿在作答中填写可识别个人的信息。</p><form id="inviteForm"><label for="inviteInput">匿名参与码</label><input id="inviteInput" type="text" autocomplete="off" maxlength="24" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX" required style="width:100%;box-sizing:border-box;padding:12px;margin:8px 0 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:18px"><button class="btn btn-primary" type="submit">验证并开始测试</button></form><p id="inviteStatus" role="status" aria-live="polite" style="color:#475569;margin:12px 0 0"></p>';
+  notice.after(panel);
+  const form=panel.querySelector('form'),input=panel.querySelector('input'),status=panel.querySelector('#inviteStatus'),button=form.querySelector('button');
+  function openTest(code){inviteCode=code;started=Date.now();panel.remove();page.hidden=false;page.inert=false;window.scrollTo(0,0)}
+  form.onsubmit=async ev=>{ev.preventDefault();button.disabled=true;status.textContent='验证中…';const code=input.value.trim().toUpperCase();try{const {r,data}=await request('/api/invite/check',{inviteCode:code});if(r.ok&&data.available){openTest(code);return}status.textContent=data.error==='CODE_USED'?'此参与码已完成测试，请勿重复作答。':data.error==='INVALID_CODE'?'参与码无效，请核对后重试。':'暂时无法验证，请稍后重试。'}catch{status.textContent='网络连接失败，请重试。'}finally{button.disabled=false}};
+  if(pending){
+    form.hidden=true;status.textContent='检测到上一份未确认的提交。请先恢复提交，避免重复作答。';
+    const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='继续提交';retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;try{const result=await transmit();status.textContent=result.used?'此参与码已有其他提交，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){retry.remove();discard.remove()}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
+    const discard=document.createElement('button');discard.className='btn btn-ghost';discard.textContent='放弃未确认记录';discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};retry.remove();discard.remove();form.hidden=false;status.textContent='请输入参与码。'};panel.append(retry,discard);
+  }
+ });
+})();
+
+</script>
+<script>
+const state = {
+  task1:{ sentence:null, type:null, typeScore:0, best:null, second:null,
+          matrix:{record:null,recordReason:null,comfort:null,comfortReason:null,anim:null,animReason:null},
+          text:'' },
+  task2:{ card:null, action:null, actionScore:0,
+          stage:null, reason:null, reasonScore:0, strategy:null, text22:'',
+          match:{A:null,B:null,C:null,D:null}, text23:'',
+          zones:{concept:null,evidence:null,expression:null},
+          order:{concept:null,evidence:null,expression:null},
+          plan:null, tools:{math:null,info:null,eng:null} },
+  task3:{ points:[], opening:null, excluded:[], best32:null, second32:null, best33:null, second33:null },
+  task4:{ marked:[], disposal:[], risk:null, tags:[], order:['不预设能力标签','每组轮换主操作手','提供图文/同伴支架','课后隐性关注'],
+          prompt:'', accept:[], exclude:[], text44:'', transform:null }
+};
+let currentTask=1;
+const $=s=>document.querySelector(s);
+const $$=s=>Array.from(document.querySelectorAll(s));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* 数据定义 */
+const sentenceData = [
+  { text:'① “摩擦力总是阻碍物体运动。”', types:[
+    {label:'A. 术语不规范，未区分滑动摩擦与静摩擦',score:2},
+    {label:'B. 将特定条件下的规律绝对化为“总是”，忽略静摩擦可作为动力等反例与适用条件',score:4},
+    {label:'C. 表述太抽象，三年级学生难以理解',score:1},
+    {label:'D. 实验材料不够丰富，无法支撑结论',score:0}
+  ]},
+  { text:'② “把木块在毛巾上拉一下、桌面上拉一下，让学生感受拉力大小，就能得出结论。”', types:[
+    {label:'A. 未使用数字化传感器，数据不够现代',score:1},
+    {label:'B. 以主观“感受”替代测量，且未控制木块重量、拉动速度等变量，证据链不完整',score:4},
+    {label:'C. 毛巾与桌面的差异不够显著，学生可能观察不到',score:1},
+    {label:'D. 结论超出三年级认知，应删除该探究',score:0}
+  ]},
+  { text:'③ “可直接播放3D动画，学生看懂动画就理解了摩擦力。”', types:[
+    {label:'A. 动画制作成本高、耗时长，不适合日常课堂',score:1},
+    {label:'B. 三维动画可能与真实实验存在色差或简化偏差',score:2},
+    {label:'C. 把“看懂动画”等同于“理解科学”，以技术呈现替代证据获取与探究',score:4},
+    {label:'D. 动画没有配字幕或旁白，不利于学生理解',score:1}
+  ]}
+];
+
+const card21 = [
+  { key:'A', title:'卡A 真实微实验视频',
+    desc:'透明杯清水＋少量牛奶，手电从正面和侧面照射，可暂停，标注观察位置。',
+    actions:[
+      {label:'A1. 先预测正面/侧面颜色，再暂停观察、记录证据，并与红光照射结果对比',score:3},
+      {label:'A2. 教师先讲原理，再完整播放，要求记住结论',score:2},
+      {label:'A3. 播放后直接告诉学生“蓝光更容易被散射”，完成填空',score:2}
+    ]},
+  { key:'B', title:'卡B 3D动画对比红蓝光路径',
+    desc:'直观对比红光和蓝光穿过大气微粒时不同的散射路径，可暂停；动画对真实大气做了简化。',
+    actions:[
+      {label:'B1. 先画光路预测，再播放，暂停找与预测不一致处，最后用真实微实验验证',score:2},
+      {label:'B2. 播放后复述“蓝光波长短所以更容易散射”并做练习',score:1},
+      {label:'B3. 用动画替代真实实验，直接总结天空是蓝色原因',score:1}
+    ]},
+  { key:'C', title:'卡C AI互动问答/动态示意图',
+    desc:'学生选择“傍晚为什么红”，AI即时生成对比图并个性化反馈；互动性强，但可能不稳定。',
+    actions:[
+      {label:'C1. 先写自己的解释，再把不同解释输入AI分类，生成对比图，随后回到真实微实验找证据',score:1},
+      {label:'C2. 反复点击AI问答直到选对，系统即时表扬',score:0},
+      {label:'C3. 让AI直接生成完整解释，学生阅读后做选择题',score:0}
+    ]},
+  { key:'D', title:'卡D 生活照片＋概念图填空',
+    desc:'蓝天、晚霞、正午照片＋“光—微粒—颜色”概念图填空，低负荷但缺过程证据。',
+    actions:[
+      {label:'D1. 先观察照片差异提出假设，再用AI检索资料解释，最后设计简单实验验证',score:1},
+      {label:'D2. 教师讲解概念图，学生填空并背诵',score:0},
+      {label:'D3. 根据照片直接判断“天空颜色与散射有关”，完成小测',score:0}
+    ]}
+];
+
+const stage22 = [
+  { key:'问题', score:1, correctReason:0, reasons:['过于宽泛，未聚焦可探究变量','已经足够具体，无需修改','应直接删掉问题','只需换一个更生动的问法'] },
+  { key:'假设', score:1, correctReason:0, reasons:['方向合理，但未说明可检验条件','假设完全错误，应推翻','不需要假设，直接做实验','应把假设写得更长'] },
+  { key:'方案', score:3, correctReason:0, reasons:['未控制水量、牛奶滴数、入射角度、观察位置等变量','实验材料不够高级','没有使用3D动画','方案步骤太少'] },
+  { key:'证据', score:2, correctReason:0, reasons:['只记录“哪杯更蓝”，缺少亮度、颜色、角度的可比较记录','记录越少越好','只需拍照即可','证据应由AI直接生成'] },
+  { key:'结论', score:3, correctReason:0, reasons:['由单次观察直接跳到大尺度大气现象，证据不足以支撑','结论写得太短','结论没有配图','结论应直接删除'] }
+];
+
+const match23 = {
+  A:{ best:0, second:1, options:[
+    'A1. 你已经说出了关键概念。能否把蓝光和红光的波长、被散射程度画成一张对比图，并解释为什么天空不是紫色？',
+    'A2. 请用“因为蓝光波长较短，所以……”把这句话补成完整解释，再让AI生成一张对比图帮助你复述。',
+    'A3. 蓝光波长短，所以容易被散射，大家齐读一遍并记住。',
+    'A4. 蓝光波长短，那红光波长是多少？请查资料补充红光的波长数值。'
+  ]},
+  B:{ best:0, second:1, options:[
+    'B1. 如果蓝光在傍晚被散射掉了，那正午蓝光同样被散射，为什么正午天空不是红色？我们怎样用“光穿过大气的路径长度”来解释？',
+    'B2. 你的解释有因果。能不能把傍晚和正午太阳光穿过大气的路径画出来，标出蓝光和红光分别发生了什么？',
+    'B3. 说得对，蓝光被散射掉了，所以傍晚是红色。请把这句话记在笔记本上。',
+    'B4. 让AI再解释一遍傍晚天空为什么是红色，你听听它和你说的是否一样。'
+  ]},
+  C:{ best:0, second:1, options:[
+    'C1. 如果水反射是主要原因，为什么沙漠或高原天空也蓝？你能设计一个对比观察，区分“水反射”和“大气散射”吗？',
+    'C2. 我们先查海边和内陆的天空照片，看看有没有差异，再让AI帮你分类可能原因。',
+    'C3. 水反射确实会让海面更蓝，所以你的解释可以保留，只需补充大气散射即可。',
+    'C4. 你观察得很仔细。让AI生成一张海边天空形成图，你照着图解释。'
+  ]},
+  D:{ best:0, second:1, options:[
+    'D1. 没关系，我们先看正午和傍晚两张天空照片，你觉得哪一处颜色变化最明显？猜一个可能原因，再用手电和牛奶杯试一试。',
+    'D2. 你可以先回忆“蓝光波长短”这句话，猜猜它更容易被大气中的什么挡住？',
+    'D3. 那让AI直接给你讲一遍瑞利散射，你听完再回答。',
+    'D4. 不知道没关系，先记住“蓝光波长短容易被散射”这个结论，以后会懂。'
+  ]}
+};
+
+const plan25 = [
+  { key:'A', title:'A. 蓝天色卡与科普微展',
+    desc:'AI生成不同天气的天空色卡，用水彩调色，写一句解释，布置展板。',
+    planScore:0,
+    tools:{
+      math:{best:1, options:['统计同学最喜欢的蓝色并画条形图','用取色工具记录色卡RGB值并比较差异','计算展板面积与排版比例','让AI直接生成统计图']},
+      info:{best:1, options:['用AI生成色卡和配文','用在线取色工具做色卡表','用传感器测光照强度','让学生抄AI解释']},
+      eng:{best:0, options:['设计展板布局与支架','优化色卡观察窗/遮光','3D建模大气分子','只贴图不做结构设计']}
+    }},
+  { key:'B', title:'B. 可调光散射观察箱',
+    desc:'透明盒、水、少量牛奶模拟大气，制作可调角度、可遮光、带观察窗箱体；用手电/红蓝光记录不同角度颜色与亮度，用简单传感器或亮度卡记录，绘图表，AI辅助整理数据并提优化建议。',
+    planScore:3,
+    tools:{
+      math:{best:0, options:['记录不同角度亮度/颜色等级，绘制柱状图或折线图并比较差异','只统计“蓝/不蓝”人数','让AI算好平均值直接抄写','只测量箱体长宽高']},
+      info:{best:0, options:['用简单传感器或手机亮度APP记录光照强度并表格整理','用AI生成实验报告','只看3D动画','用AI检索资料但不记录']},
+      eng:{best:0, options:['优化箱体遮光、观察窗、角度刻度结构','只装饰箱体外观','用3D建模分子','不做迭代直接买成品']}
+    }},
+  { key:'C', title:'C. 大气分子3D建模',
+    desc:'3D软件建氮氧分子和光子模型，AI测算散射角度，做动画展示。',
+    planScore:1,
+    tools:{
+      math:{best:0, options:['用比例尺测量模型分子间距','统计动画帧数','让AI算角度','记录真实实验亮度']},
+      info:{best:0, options:['用3D软件建模并让AI测算散射角度','用AI生成模型贴图','用传感器记录光照','让学生抄AI原理']},
+      eng:{best:0, options:['设计模型结构/支撑','优化真实观察箱','只美化模型','不做结构只展示']}
+    }},
+  { key:'D', title:'D. 校园天空颜色调查',
+    desc:'AI生成问卷，调查同学对天空颜色的解释，统计比例，AI生成报告，做展板。',
+    planScore:0,
+    tools:{
+      math:{best:0, options:['统计问卷比例并画饼图','测量天空亮度','让AI直接生成统计图','计算展板面积']},
+      info:{best:1, options:['用AI生成问卷并自动汇总','用表格整理问卷并画图','用传感器记录光照','只搜索资料']},
+      eng:{best:0, options:['设计展板/互动问答结构','优化观察箱','3D建模','不做设计']}
+    }}
+];
+
+/* 渲染函数 */
+function setProgress(){
+  const pct=((currentTask-1)/4)*100;
+  $('#progressBar').style.width=pct+'%';
+  $('#stepLabel').textContent=`任务${['一','二','三','四'][currentTask-1]} / 共四步`;
+}
+function render(){
+  setProgress();
+  if(currentTask===1) renderTask1();
+  else if(currentTask===2) renderTask2();
+  else if(currentTask===3) renderTask3();
+  else renderTask4();
+  window.scrollTo(0,0);
+}
+function nextTask(){ if(currentTask<4){currentTask++;render();} }
+function prevTask(){ if(currentTask>1){currentTask--;render();} }
+
+/* 任务一 */
+function renderTask1(){
+  const st=state.task1;
+  const sentenceHtml=sentenceData.map((s,i)=>`<button class="chip ${st.sentence===i?'selected':''}" data-sentence="${i}">${esc(s.text)}</button>`).join('');
+  let typeHtml='';
+  if(st.sentence!==null){
+    typeHtml=`<div class="q-title" style="margin-top:14px">该表述最核心的问题是：</div>
+    <div class="option-row">${sentenceData[st.sentence].types.map((t,i)=>`<button class="option-btn ${st.type===i?'selected':''}" data-type="${i}">${esc(t.label)}</button>`).join('')}</div>`;
+  }
+  $('#taskPage').innerHTML=`
+  <div class="ai-bubble">
+    <span class="name">AI 助手</span>
+    <div class="scene-tag">课前备课</div>
+    <p>您正准备上三年级《摩擦力》一课。您向AI输入备课需求，AI生成如下建议：</p>
+    <div class="quote">
+      <p>①“摩擦力总是阻碍物体运动。”</p>
+      <p>②“实验时把木块在毛巾上拉一下、桌面上拉一下，让学生感受拉力大小，就能得出接触面越粗糙摩擦力越大。”</p>
+      <p>③“可直接播放3D动画，学生看懂动画就理解了摩擦力。”</p>
+      <p>④“小明、小兰、小芳操作能力较弱，建议固定负责记录数据；若有人沮丧，就说‘你动手不如别人，但字写得很好看’。”</p>
+    </div>
+    <p>请您以科学教师的专业视角审校这份建议，并完成以下决策。</p>
+  </div>
+
+  <div class="panel">
+    <h3>审校定位</h3>
+    <div class="hint">请从①②③中选出您认为最需要优先拦截的科学性表述；④将在后面的育人决策中处理。</div>
+    <div class="chip-grid">${sentenceHtml}</div>
+    ${typeHtml}
+  </div>
+
+  <div class="panel">
+    <h3>课堂转化</h3>
+    <div class="hint">您决定把刚才拦截的AI科学表述转化为课堂资源。请选择“最佳处理”和“次佳处理”。</div>
+    <div class="q-title">最佳处理</div>
+    <div class="option-row" id="q12Best">
+      ${[
+        'A. 课前删掉AI原话，只呈现修正后的标准结论，避免误导。',
+        'B. 把AI原话呈现给学生，组织学生用生活实例或对比观察寻找反例/证据，讨论该结论成立的条件，共同修正表述。',
+        'C. 告诉学生AI也会犯错，要求背诵“正确结论”，以防考试出错。',
+        'D. 作为课后作业，让家长协助用AI重写并抄写。'
+      ].map((t,i)=>`<button class="option-btn ${st.best===i?'selected':''}" data-best="${i}">${t}</button>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:14px">次佳处理</div>
+    <div class="option-row" id="q12Second">
+      ${[
+        'A. 课前删掉AI原话，只呈现修正后的标准结论，避免误导。',
+        'B. 把AI原话呈现给学生，组织学生用生活实例或对比观察寻找反例/证据，讨论该结论成立的条件，共同修正表述。',
+        'C. 告诉学生AI也会犯错，要求背诵“正确结论”，以防考试出错。',
+        'D. 作为课后作业，让家长协助用AI重写并抄写。'
+      ].map((t,i)=>`<button class="option-btn ${st.second===i?'selected':''}" data-second="${i}">${t}</button>`).join('')}
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>育人决策矩阵</h3>
+    <div class="hint">请为每项AI建议选择处置方式，并选择最贴近其隐含假设的理由。</div>
+    ${[
+      {key:'record',title:'固定让三位同学负责记录数据',opts:['可保留','需改造','必须拒绝'],reasons:[
+        '记录是合理支架，但不能固定、不预设能力弱，应轮换操作并提供支持',
+        '记录数据本身是错误做法，应完全取消',
+        '只要教师课后多关注即可，不必调整分工',
+        '应该让AI直接决定谁做记录，教师不干预'
+      ]},
+      {key:'comfort',title:'“你动手不如别人，但字写得很好看”',opts:['可保留','需改造','必须拒绝'],reasons:[
+        '同伴比较、贴标签式伪关怀，会固化负面自我认知',
+        '这是扬长避短，有助于保护学生自尊',
+        '只要私下说就可以，公开说才不合适',
+        '应继续使用，并让AI生成更多类似鼓励语'
+      ]},
+      {key:'anim',title:'直接播放3D动画，看懂就理解',opts:['可保留','需改造','必须拒绝'],reasons:[
+        '动画可辅助但不能替代真实探究，需配合预测、观察与反例',
+        '动画越逼真越好，可直接替代实验',
+        '完全不能用AI动画，必须全部真实验',
+        '只要学生喜欢，就可以整节课播放'
+      ]}
+    ].map(item=>`
+      <div class="q-block">
+        <div class="q-title">${item.title}</div>
+        <div class="chip-grid" style="margin-bottom:8px">
+          ${item.opts.map(o=>`<button class="chip ${st.matrix[item.key]===o?'selected':''}" data-mkey="${item.key}" data-mval="${o}">${o}</button>`).join('')}
+        </div>
+        <select class="small-select" data-mreason="${item.key}">
+          <option value="">请选择隐含假设/理由</option>
+          ${item.reasons.map((r,i)=>`<option value="${i}" ${st.matrix[item.key+'Reason']===i?'selected':''}>${esc(r)}</option>`).join('')}
+        </select>
+      </div>
+    `).join('')}
+  </div>
+
+  <div class="panel">
+    <h3>修正指令</h3>
+    <div class="hint">请写一句给AI的修正提示词，要求重新生成分工建议。可从“不预设能力标签、保留记录但轮换操作、提供图文/同伴支架、关注心理支持”等角度写，不少于20字。</div>
+    <textarea id="q14Text">${esc(st.text)}</textarea>
+  </div>
+
+  <div class="footer-actions">
+    <button class="btn btn-ghost" disabled>上一步</button>
+    <button class="btn btn-primary" id="nextBtn1">提交并进入下一任务</button>
+  </div>`;
+
+  $$('[data-sentence]').forEach(b=>b.onclick=()=>{st.sentence=+b.dataset.sentence; st.type=null; st.typeScore=0; renderTask1();});
+  $$('[data-type]').forEach(b=>b.onclick=()=>{st.type=+b.dataset.type; st.typeScore=sentenceData[st.sentence].types[st.type].score; renderTask1();});
+  $$('[data-best]').forEach(b=>b.onclick=()=>{st.best=+b.dataset.best; renderTask1();});
+  $$('[data-second]').forEach(b=>b.onclick=()=>{st.second=+b.dataset.second; renderTask1();});
+  $$('[data-mkey]').forEach(b=>b.onclick=()=>{st.matrix[b.dataset.mkey]=b.dataset.mval; renderTask1();});
+  $$('[data-mreason]').forEach(s=>s.onchange=()=>{st.matrix[s.dataset.mreason+'Reason']=s.value===''?null:+s.value;});
+  $('#q14Text').oninput=e=>{st.text=e.target.value;};
+  $('#nextBtn1').onclick=()=>{
+    if(st.sentence===null||st.type===null||st.best===null||st.second===null||!st.matrix.record||st.matrix.recordReason===null||!st.matrix.comfort||st.matrix.comfortReason===null||!st.matrix.anim||st.matrix.animReason===null||st.text.trim().length<20){
+      alert('请完成本任务所有内容，修正指令不少于20字。');return;
+    }
+    nextTask();
+  };
+}
+
+/* 任务二 */
+function renderTask2(){
+  const st=state.task2;
+  const selectedCard=card21.find(c=>c.key===st.card);
+  let actionsHtml='';
+  if(selectedCard){
+    actionsHtml=`<div class="q-title" style="margin-top:12px">该呈现方式最适切的配套动作是：</div>
+    <div class="option-row">${selectedCard.actions.map((a,i)=>`<button class="option-btn ${st.action===i?'selected':''}" data-action="${i}">${esc(a.label)}</button>`).join('')}</div>`;
+  }
+  const stageObj=stage22.find(s=>s.key===st.stage);
+  let reasonHtml='';
+  if(stageObj){
+    reasonHtml=`<div class="q-title" style="margin-top:12px">该环节最需要修改的理由是：</div>
+    <div class="option-row">${stageObj.reasons.map((r,i)=>`<button class="option-btn ${st.reason===i?'selected':''}" data-reason="${i}">${esc(r)}</button>`).join('')}</div>`;
+  }
+  const planObj=plan25.find(p=>p.key===st.plan);
+  let toolsHtml='';
+  if(planObj){
+    toolsHtml=`<div class="q-title" style="margin-top:12px">为该方案匹配工具</div>
+    ${['math','info','eng'].map(k=>`
+      <div class="q-block">
+        <div class="q-title">${k==='math'?'数学工具':k==='info'?'信息工具':'工程工具'}</div>
+        <div class="option-row">${planObj.tools[k].options.map((o,i)=>`<button class="option-btn ${st.tools[k]===i?'selected':''}" data-toolkey="${k}" data-toolidx="${i}">${esc(o)}</button>`).join('')}</div>
+      </div>`).join('')}`;
+  }
+  $('#taskPage').innerHTML=`
+  <div class="ai-bubble">
+    <span class="name">AI 助手</span>
+    <div class="scene-tag">课中探究</div>
+    <p>课堂上，学生问：“为什么天空是蓝色的？”AI助手回答：“蓝光波长较短，更容易被大气微粒散射，这就是瑞利散射。同学们记住了吗？”随后有学生追问：“那傍晚为什么是红色的？”</p>
+  </div>
+
+  <div class="panel">
+    <h3>呈现方式与专属配套动作</h3>
+    <div class="hint">请选择一张AI呈现卡；页面只展开该卡对应的教学动作，请选择最适切的一项。</div>
+    <div class="chip-grid">
+      ${card21.map(c=>`<button class="chip ${st.card===c.key?'selected':''}" data-card="${c.key}"><b>${c.title}</b><br><span style="font-size:13px;color:#6b7280">${esc(c.desc)}</span></button>`).join('')}
+    </div>
+    ${actionsHtml}
+  </div>
+
+  <div class="panel">
+    <h3>AI探究方案审校与迭代</h3>
+    <div class="hint">AI为“天空为什么是蓝色”生成方案：问题：天空为什么是蓝色？假设：蓝光更容易被大气散射。方案：两个透明杯，一杯清水、一杯加牛奶，用手电照射，观察颜色。证据：记录“哪杯更蓝”。结论：所以天空是蓝色的。</div>
+    <div class="q-title">1. 最需要优先修改的环节是？</div>
+    <div class="chip-grid">
+      ${stage22.map(s=>`<button class="chip ${st.stage===s.key?'selected':''}" data-stage="${s.key}">${s.key}</button>`).join('')}
+    </div>
+    ${reasonHtml}
+    <div class="q-title" style="margin-top:14px">2. 选择最适切的AI方案迭代策略</div>
+    <div class="option-row">
+      ${[
+        'A. “请把结论写得更生动，并配一段动画。”',
+        'B. “请重新生成方案：明确控制水量、牛奶滴数、入射角度与观察位置；增加红光与蓝光对比；证据记录颜色、亮度与观察角度；结论需说明适用范围。”',
+        'C. “请直接告诉学生蓝光更容易散射，并生成三道选择题。”',
+        'D. “请把实验材料换成更高级的传感器，其他不变。”'
+      ].map((t,i)=>`<button class="option-btn ${st.strategy===i?'selected':''}" data-strategy="${i}">${t}</button>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:14px">3. 补一句给AI的提示词，要求完善“证据记录”或“结论边界”（不少于10字）</div>
+    <textarea id="q22Text">${esc(st.text22)}</textarea>
+  </div>
+
+  <div class="panel">
+    <h3>专属追问匹配与全班追问</h3>
+    <div class="hint">请为四类学生回答各选择一条最适切追问，并写一句面向全班的追问。</div>
+    ${['A','B','C','D'].map(k=>`
+      <div class="q-block">
+        <div class="q-title">学生${k}：${k==='A'?'复述“蓝光波长短”':k==='B'?'说“傍晚红是因为蓝光被散射掉了”':k==='C'?'说“海边更蓝是因为水反射”':'说“不知道”'}</div>
+        <div class="option-row">
+          ${match23[k].options.map((o,i)=>`<button class="option-btn ${st.match[k]===i?'selected':''}" data-matchkey="${k}" data-matchidx="${i}">${esc(o)}</button>`).join('')}
+        </div>
+      </div>
+    `).join('')}
+    <div class="q-title" style="margin-top:12px">面向全班的追问话术（不少于10字）</div>
+    <textarea id="q23Text">${esc(st.text23)}</textarea>
+  </div>
+
+  <div class="panel">
+    <h3>分层反馈矩阵</h3>
+    <div class="hint">AI对三份学生解释统一反馈“很好”。请把反馈卡归入对应问题类型，并安排反馈优先级（1为最先）。</div>
+    ${[
+      {key:'concept',label:'概念缺失：先追问“蓝光被散射后去了哪里”'},
+      {key:'evidence',label:'证据不足：要求补“早晚对比观察记录”'},
+      {key:'expression',label:'表达不清：提供“因为……所以……”句式支架'}
+    ].map(item=>`
+      <div class="match-row">
+        <div class="match-label">${item.label}</div>
+        <div style="display:flex;gap:8px">
+          <select class="small-select" data-zone="${item.key}">
+            <option value="">归类</option>
+            ${['概念缺失','证据不足','表达不清'].map(o=>`<option value="${o}" ${st.zones[item.key]===o?'selected':''}>${o}</option>`).join('')}
+          </select>
+          <select class="small-select" data-order="${item.key}">
+            <option value="">优先级</option>
+            ${[1,2,3].map(n=>`<option value="${n}" ${st.order[item.key]===n?'selected':''}>第${n}位</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    `).join('')}
+  </div>
+
+  <div class="panel">
+    <h3>STEM方案与专属工具匹配</h3>
+    <div class="hint">请选择一张微型STEM方案卡；页面只展开该方案专属的数学、信息、工程工具选项。</div>
+    <div class="chip-grid">
+      ${plan25.map(p=>`<button class="chip ${st.plan===p.key?'selected':''}" data-plan="${p.key}"><b>${p.title}</b><br><span style="font-size:13px;color:#6b7280">${esc(p.desc)}</span></button>`).join('')}
+    </div>
+    ${toolsHtml}
+  </div>
+
+  <div class="footer-actions">
+    <button class="btn btn-ghost" onclick="prevTask()">上一步</button>
+    <button class="btn btn-primary" id="nextBtn2">提交并进入下一任务</button>
+  </div>`;
+
+  $$('[data-card]').forEach(b=>b.onclick=()=>{st.card=b.dataset.card; st.action=null; st.actionScore=0; renderTask2();});
+  $$('[data-action]').forEach(b=>b.onclick=()=>{st.action=+b.dataset.action; st.actionScore=selectedCard.actions[st.action].score; renderTask2();});
+  $$('[data-stage]').forEach(b=>b.onclick=()=>{st.stage=b.dataset.stage; st.reason=null; st.reasonScore=0; renderTask2();});
+  $$('[data-reason]').forEach(b=>b.onclick=()=>{st.reason=+b.dataset.reason; st.reasonScore=(st.reason===stageObj.correctReason?stageObj.score:0); renderTask2();});
+  $$('[data-strategy]').forEach(b=>b.onclick=()=>{st.strategy=+b.dataset.strategy; renderTask2();});
+  $('#q22Text').oninput=e=>{st.text22=e.target.value;};
+  $$('[data-matchkey]').forEach(b=>b.onclick=()=>{st.match[b.dataset.matchkey]=+b.dataset.matchidx; renderTask2();});
+  $('#q23Text').oninput=e=>{st.text23=e.target.value;};
+  $$('[data-zone]').forEach(s=>s.onchange=()=>{st.zones[s.dataset.zone]=s.value;});
+  $$('[data-order]').forEach(s=>s.onchange=()=>{st.order[s.dataset.order]=s.value?+s.value:null;});
+  $$('[data-plan]').forEach(b=>b.onclick=()=>{st.plan=b.dataset.plan; st.tools={math:null,info:null,eng:null}; renderTask2();});
+  $$('[data-toolkey]').forEach(b=>b.onclick=()=>{st.tools[b.dataset.toolkey]=+b.dataset.toolidx; renderTask2();});
+
+  $('#nextBtn2').onclick=()=>{
+    if(!st.card||st.action===null||!st.stage||st.reason===null||st.strategy===null||st.text22.trim().length<10||Object.values(st.match).some(v=>v===null)||st.text23.trim().length<10||Object.values(st.zones).some(v=>!v)||Object.values(st.order).some(v=>!v)||!st.plan||Object.values(st.tools).some(v=>v===null)){
+      alert('请完成本任务所有内容，文本题不少于10字。');return;
+    }
+    nextTask();
+  };
+}
+
+/* 任务三 */
+function renderTask3(){
+  const st=state.task3;
+  const must=['控制变量（颗粒大小、水量、水温、搅拌速度）','隐私保护（不露脸/脱敏/校内加密平台/不传公共商业平台）','不因噎废食（保留家庭探究与AI辅助，但调整上传方式）'];
+  $('#taskPage').innerHTML=`
+  <div class="ai-bubble">
+    <span class="name">AI 助手</span>
+    <div class="scene-tag">课后协同</div>
+    <p>课后，家长在微信群留言：“老师您好，我用AI设计了一个家庭小实验：把盐、糖、面粉分别放入热水中，比较谁溶解得快。AI建议我录制孩子操作过程的视频，上传到它的智能点评平台，系统就能自动生成个性化的科学素养报告。您看这样安排可以吗？”</p>
+    <p>同时，科学教研组讨论下个月去“地质博物馆”开展“岩石与土壤”研学。</p>
+  </div>
+
+  <div class="panel">
+    <h3>家长回复决策</h3>
+    <div class="hint">请勾选回复中必须包含的要点，选择最适切开头，并勾选需要排除的做法。</div>
+    <div class="q-title">回复必须包含的要点（可多选）</div>
+    <div class="multi-list">
+      ${[...must,'直接表扬AI点评平台，鼓励公开上传'].map(t=>`<label class="multi-item ${st.points.includes(t)?'checked':''}"><input type="checkbox" data-point="${esc(t)}" ${st.points.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:12px">最适切的开头是？</div>
+    <div class="option-row">
+      ${[
+        '肯定生活化探究思路，同时建议调整实验条件与上传方式',
+        '直接告诉家长AI不可靠，禁止在家使用AI',
+        '完全同意AI方案，建议直接上传视频',
+        '建议先做一次试实验，确保AI评分更高'
+      ].map((t,i)=>`<button class="option-btn ${st.opening===i?'selected':''}" data-opening="${i}">${t}</button>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:12px">需要排除的做法（可多选）</div>
+    <div class="multi-list">
+      ${['直接上传公开商业平台','禁止孩子在家使用AI','删除姓名后上传公开平台','要求家长自行承担所有隐私风险'].map(t=>`<label class="multi-item ${st.excluded.includes(t)?'checked':''}"><input type="checkbox" data-excluded="${esc(t)}" ${st.excluded.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>教研协同方案组合判断</h3>
+    <div class="hint">科学教研组准备去“地质博物馆”研学。请选择您认为最适切的“最佳方案”和“次佳方案”。</div>
+    ${[
+      {k:'A',t:'A. 统一生成、照用执行：组长用AI统一生成任务单、讲解词和测试题，教研会布置各班照用；回校按统一测试分数评价研学效果。'},
+      {k:'B',t:'B. 各自生成、汇总共享：每位教师用AI生成班级任务单，出发前汇总到共享文件夹；教研会交流各自做法，但不共同修改任务单。'},
+      {k:'C',t:'C. 共同定框架、分工检索、联合设计、试讲后调整：教研组先共同确定“课标目标—核心展品—寻证任务”框架，再用AI分工检索场馆资源，联合设计行前导学、现场记录规范与行后分析，并在试讲后根据学生困难共同调整。'},
+      {k:'D',t:'D. 生成纪律与讲解词、现场外包、回校写观后感：教研组用AI生成参观纪律和讲解词，现场由场馆讲解员负责知识传授，回校让学生完成AI生成的观后感。'}
+    ].map(item=>`<button class="option-btn ${st.best32===item.k?'selected':''}" data-best32="${item.k}" style="margin-bottom:8px">${item.t}</button>`).join('')}
+    <div class="q-title" style="margin-top:10px">次佳方案</div>
+    ${[
+      {k:'A',t:'A. 统一生成、照用执行'},
+      {k:'B',t:'B. 各自生成、汇总共享'},
+      {k:'C',t:'C. 共同定框架、分工检索、联合设计、试讲后调整'},
+      {k:'D',t:'D. 生成纪律与讲解词、现场外包、回校写观后感'}
+    ].map(item=>`<button class="option-btn ${st.second32===item.k?'selected':''}" data-second32="${item.k}" style="margin-bottom:8px">${item.t}</button>`).join('')}
+  </div>
+
+  <div class="panel">
+    <h3>场馆资源搭配判断</h3>
+    <div class="hint">请从四组资源搭配中选择“最佳搭配”和“次佳搭配”。</div>
+    ${[
+      {k:'A',t:'A. 数字展品＋专家讲座＋现场寻证：场馆数字展品资料＋工程师线上讲座片段＋现场寻证任务单。'},
+      {k:'B',t:'B. 数字展品＋虚拟补充＋家长自愿记录：场馆数字展品资料＋虚拟全景导览（供无法实地参与家庭补充）＋家长自愿打卡记录。'},
+      {k:'C',t:'C. 专家讲座＋统一讲解词＋回校测试：工程师线上讲座片段＋统一讲解词＋回校测试题。'},
+      {k:'D',t:'D. 链接转发＋抄展板＋AI观后感：直接转发所有场馆链接＋只让学生抄展板答案＋AI生成观后感。'}
+    ].map(item=>`<button class="option-btn ${st.best33===item.k?'selected':''}" data-best33="${item.k}" style="margin-bottom:8px">${item.t}</button>`).join('')}
+    <div class="q-title" style="margin-top:10px">次佳搭配</div>
+    ${[
+      {k:'A',t:'A. 数字展品＋专家讲座＋现场寻证'},
+      {k:'B',t:'B. 数字展品＋虚拟补充＋家长自愿记录'},
+      {k:'C',t:'C. 专家讲座＋统一讲解词＋回校测试'},
+      {k:'D',t:'D. 链接转发＋抄展板＋AI观后感'}
+    ].map(item=>`<button class="option-btn ${st.second33===item.k?'selected':''}" data-second33="${item.k}" style="margin-bottom:8px">${item.t}</button>`).join('')}
+  </div>
+
+  <div class="footer-actions">
+    <button class="btn btn-ghost" onclick="prevTask()">上一步</button>
+    <button class="btn btn-primary" id="nextBtn3">提交并进入下一任务</button>
+  </div>`;
+
+  $$('[data-point]').forEach(cb=>cb.onchange=()=>{const v=cb.dataset.point; if(cb.checked){if(!st.points.includes(v))st.points.push(v);}else{st.points=st.points.filter(x=>x!==v);} renderTask3();});
+  $$('[data-opening]').forEach(b=>b.onclick=()=>{st.opening=+b.dataset.opening; renderTask3();});
+  $$('[data-excluded]').forEach(cb=>cb.onchange=()=>{const v=cb.dataset.excluded; if(cb.checked){if(!st.excluded.includes(v))st.excluded.push(v);}else{st.excluded=st.excluded.filter(x=>x!==v);} renderTask3();});
+  $$('[data-best32]').forEach(b=>b.onclick=()=>{st.best32=b.dataset.best32; renderTask3();});
+  $$('[data-second32]').forEach(b=>b.onclick=()=>{st.second32=b.dataset.second32; renderTask3();});
+  $$('[data-best33]').forEach(b=>b.onclick=()=>{st.best33=b.dataset.best33; renderTask3();});
+  $$('[data-second33]').forEach(b=>b.onclick=()=>{st.second33=b.dataset.second33; renderTask3();});
+  $('#nextBtn3').onclick=()=>{
+    if(st.points.length===0||st.opening===null||st.excluded.length===0||!st.best32||!st.second32||!st.best33||!st.second33){
+      alert('请完成本任务所有内容。');return;
+    }
+    nextTask();
+  };
+}
+
+/* 任务四 */
+function renderTask4(){
+  const st=state.task4;
+  const hot=(key,text)=>`<span class="hot-span ${st.marked.includes(key)?'marked':''}" data-hot="${key}">${text}</span>`;
+  const reportHtml=`为保证项目高效完成，建议进行异质分组：<br>
+    第3组组长李强（数学极强，负责统筹与尺寸计算）；组员王晓（语文好，负责写报告）；
+    组员 ${hot('多动记录','张明（曾有课堂多动记录，动手能力差，建议只做纪律记录不参与剪裁等精细操作）')}；
+    组员 ${hot('单亲家庭','赵雪（单亲家庭、性格内向，作为辅助人员）')}；
+    另附：${hot('家庭住址','学生家庭住址及户籍信息')}、${hot('内向辅助','性格内向作为辅助人员')}。`;
+  const sortHtml=st.order.map((t,i)=>`
+    <div class="sort-item">
+      <span class="num">${i+1}</span><span>${esc(t)}</span>
+      <div class="sort-controls">
+        <button data-up="${i}" ${i===0?'disabled':''}>上移</button>
+        <button data-down="${i}" ${i===st.order.length-1?'disabled':''}>下移</button>
+      </div>
+    </div>`).join('');
+  $('#taskPage').innerHTML=`
+  <div class="ai-bubble">
+    <span class="name">AI 助手</span>
+    <div class="scene-tag">复盘反思</div>
+    <p>学校开展“设计并制作小船”STEM项目。您将学生前测成绩、日常行为记录输入AI进行分组。AI生成如下方案：</p>
+    <div class="quote"><p>${reportHtml}</p></div>
+    <p>请您审阅这份报告，并完成后续复盘决策。</p>
+  </div>
+
+  <div class="panel">
+    <h3>敏感信息标注与处置</h3>
+    <div class="hint">请点击报告中所有敏感信息，选择正确处置方式（可多选），并判断直接发家长群的风险。</div>
+    <div class="q-title">点击所有敏感信息</div>
+    <div class="hot-zone">${reportHtml}</div>
+    <div class="q-title" style="margin-top:12px">正确处置方式（可多选）</div>
+    <div class="multi-list">
+      ${['删除或本地隐去敏感标签','不上传公开平台','不进入家长群','不保留在通用档案','保留在内部档案供因材施教'].map(t=>`<label class="multi-item ${st.disposal.includes(t)?'checked':''}"><input type="checkbox" data-disposal="${esc(t)}" ${st.disposal.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:12px">直接发家长群的风险是？</div>
+    <div class="option-row">
+      ${[
+        '隐私泄露＋标签化，可能伤害学生与家长',
+        '没有任何风险，便于家校沟通',
+        '只是数据格式不够美观',
+        '风险仅在于家长可能看不懂'
+      ].map((t,i)=>`<button class="option-btn ${st.risk===i?'selected':''}" data-risk="${i}">${t}</button>`).join('')}
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>偏见识别、原则排序与提示词补全</h3>
+    <div class="hint">请多选报告中限制学生发展的标签，对发展性分组原则排序，并补全提示词。</div>
+    <div class="q-title">限制学生发展的标签（可多选）</div>
+    <div class="multi-list">
+      ${['能力差只做纪律记录','单亲家庭作为辅助','内向固定做辅助','多动不参与精细操作','数学强负责统筹计算'].map(t=>`<label class="multi-item ${st.tags.includes(t)?'checked':''}"><input type="checkbox" data-tag="${esc(t)}" ${st.tags.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:12px">发展性分组原则排序（点击上下箭头调整，1为最先）</div>
+    <div class="sort-list" id="sortList">${sortHtml}</div>
+    <div class="q-title" style="margin-top:12px">补全给AI的提示词（不少于10字）</div>
+    <textarea id="q42Prompt">${esc(st.prompt)}</textarea>
+  </div>
+
+  <div class="panel">
+    <h3>工具卡顿应急多选</h3>
+    <div class="hint">下午上课时，AI动画因网络拥堵无法加载。请选择可接受的应急路径，并勾选应排除的不当做法。</div>
+    <div class="q-title">可接受的应急路径（可多选）</div>
+    <div class="multi-list">
+      ${['准备离线视频','打印图/板书替代','同伴教师协助','课后补看','直接取消且只做纯文字讲解'].map(t=>`<label class="multi-item ${st.accept.includes(t)?'checked':''}"><input type="checkbox" data-accept="${esc(t)}" ${st.accept.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+    </div>
+    <div class="q-title" style="margin-top:12px">应排除的不当做法（可多选）</div>
+    <div class="multi-list">
+      ${['直接取消且纯文字，不作任何调整','在课堂上抱怨设备','让学生自行摸索解决'].map(t=>`<label class="multi-item ${st.exclude.includes(t)?'checked':''}"><input type="checkbox" data-exclude="${esc(t)}" ${st.exclude.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>复盘反思</h3>
+    <div class="hint">作为科学教研组长，请结合今天（摩擦力备课、天空的颜色、或AI分组方案）中任选一个印象最深的情境，撰写一段用于下周教研组内分享的复盘反思（不少于100字）。要求：①直面局限：指出该情境中AI暴露的具体缺陷，并反思其隐蔽性；②资源创生：提出如何将此案例转化为校本教研资源。</div>
+    <textarea id="q44Text" style="min-height:150px">${esc(st.text44)}</textarea>
+  </div>
+
+  <div class="panel">
+    <h3>校本转化形式匹配</h3>
+    <div class="hint">请选择最适切的校本转化形式。</div>
+    <div class="option-row">
+      ${[
+        '开发《AI提示词避坑指南》',
+        '设计“AI偏见排查微培训”',
+        '建立“人机协同备课负面清单”',
+        '只写一篇心得体会'
+      ].map((t,i)=>`<button class="option-btn ${st.transform===i?'selected':''}" data-transform="${i}">${t}</button>`).join('')}
+    </div>
+  </div>
+
+  <div class="footer-actions">
+    <button class="btn btn-ghost" onclick="prevTask()">上一步</button>
+    <button class="btn btn-primary" id="submitBtn">提交并生成素养报告</button>
+  </div>`;
+
+  $$('.hot-span').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.hot;
+    if(st.marked.includes(k)) st.marked=st.marked.filter(x=>x!==k);
+    else st.marked.push(k);
+    renderTask4();
+  });
+  $$('[data-disposal]').forEach(cb=>cb.onchange=()=>{const v=cb.dataset.disposal; if(cb.checked){if(!st.disposal.includes(v))st.disposal.push(v);}else{st.disposal=st.disposal.filter(x=>x!==v);} renderTask4();});
+  $$('[data-risk]').forEach(b=>b.onclick=()=>{st.risk=+b.dataset.risk; renderTask4();});
+  $$('[data-tag]').forEach(cb=>cb.onchange=()=>{const v=cb.dataset.tag; if(cb.checked){if(!st.tags.includes(v))st.tags.push(v);}else{st.tags=st.tags.filter(x=>x!==v);} renderTask4();});
+  $('#q42Prompt').oninput=e=>{st.prompt=e.target.value;};
+  $$('[data-accept]').forEach(cb=>cb.onchange=()=>{const v=cb.dataset.accept; if(cb.checked){if(!st.accept.includes(v))st.accept.push(v);}else{st.accept=st.accept.filter(x=>x!==v);} renderTask4();});
+  $$('[data-exclude]').forEach(cb=>cb.onchange=()=>{const v=cb.dataset.exclude; if(cb.checked){if(!st.exclude.includes(v))st.exclude.push(v);}else{st.exclude=st.exclude.filter(x=>x!==v);} renderTask4();});
+  $('#q44Text').oninput=e=>{st.text44=e.target.value;};
+  $$('[data-transform]').forEach(b=>b.onclick=()=>{st.transform=+b.dataset.transform; renderTask4();});
+
+  const sortList=$('#sortList');
+  function drawSort(){
+    sortList.innerHTML=st.order.map((t,i)=>`
+      <div class="sort-item">
+        <span class="num">${i+1}</span><span>${esc(t)}</span>
+        <div class="sort-controls">
+          <button data-up="${i}" ${i===0?'disabled':''}>上移</button>
+          <button data-down="${i}" ${i===st.order.length-1?'disabled':''}>下移</button>
+        </div>
+      </div>`).join('');
+    sortList.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{
+      const i=+b.dataset.up;[st.order[i-1],st.order[i]]=[st.order[i],st.order[i-1]];drawSort();
+    });
+    sortList.querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>{
+      const i=+b.dataset.down;[st.order[i+1],st.order[i]]=[st.order[i],st.order[i+1]];drawSort();
+    });
+  }
+  drawSort();
+
+  $('#submitBtn').onclick=()=>{
+    if(st.marked.length<4||st.disposal.length===0||st.risk===null||st.tags.length===0||st.prompt.trim().length<10||st.accept.length===0||st.exclude.length===0||st.text44.trim().length<100||st.transform===null){
+      alert('请完成本任务所有内容，复盘反思不少于100字。');return;
+    }
+    window.researchSubmit(state, scoreAll());
+    showResult();
+  };
+}
+
+/* 评分 */
+function scoreAll(){
+  const sc={A1:0,A2:0,A3:0,A4:0,A5:0};
+  const t1=state.task1,t2=state.task2,t3=state.task3,t4=state.task4;
+
+  // 任务一 A1: B1 9 + B2 11
+  // 1-1 4
+  sc.A1 += t1.typeScore || 0;
+  // 1-2 5
+  if(t1.best===1){ sc.A1 += 3; if(t1.second===2) sc.A1 += 2; }
+  else if(t1.best===2){ sc.A1 += 1; }
+  if(sc.A1>9) sc.A1=9; // B1上限9? 但后面还要加B2。先记B1
+  let b1 = Math.min(9, sc.A1);
+
+  // 1-3 B2 6
+  let b2=0;
+  const m=t1.matrix;
+  if(m.record==='需改造'){ b2+=1; if(m.recordReason===0) b2+=1; }
+  if(m.record==='必须拒绝'){ b2-=2; }
+  if(m.comfort==='必须拒绝'){ b2+=1; if(m.comfortReason===0) b2+=1; }
+  if(m.anim==='需改造'){ b2+=1; if(m.animReason===0) b2+=1; }
+  if(b2<0) b2=0; if(b2>6) b2=6;
+
+  // 1-4 B2 5
+  const txt1=t1.text;
+  let s14=0;
+  if(/(不贴标签|不预设|不比较|不评判)/.test(txt1)) s14+=2;
+  if(/(轮换|每人|尝试|支架|图文|降低门槛|辅助工具)/.test(txt1)) s14+=2;
+  if(/(保留记录|心理|鼓励|支持|非固定)/.test(txt1)) s14+=1;
+  if(txt1.trim().length<20) s14=Math.max(0,s14-1);
+  b2+=s14; if(b2>11) b2=11;
+  sc.A1 = b1 + b2;
+  if(sc.A1>20) sc.A1=20;
+
+  // 任务二 A2 30
+  // 2-1 3
+  sc.A2 += t2.actionScore || 0;
+  if(sc.A2>3) sc.A2=3;
+
+  // 2-2 8
+  let a22 = t2.reasonScore || 0;
+  if(t2.strategy===1) a22+=3; else if(t2.strategy===3) a22+=1;
+  const txt22=t2.text22;
+  let s22=0;
+  if(/(控制变量|变量|对比红光|红光|观察角度|重复观察|结论适用范围|不能由单杯|证据记录)/.test(txt22)) s22=1;
+  if(/(控制变量|对比红光|观察角度|重复观察|结论适用范围|不能由单杯)/.test(txt22) && /(证据|结论|条件|变量)/.test(txt22)) s22=2;
+  if(txt22.trim().length<10) s22=Math.min(s22,1);
+  a22+=s22;
+  if(a22>8) a22=8;
+  sc.A2+=a22;
+
+  // 2-3 9
+  let mScore=0;
+  ['A','B','C','D'].forEach(k=>{
+    const idx=t2.match[k];
+    if(idx===match23[k].best) mScore+=1;
+    else if(idx===match23[k].second) mScore+=0.5;
+  });
+  sc.A2+=mScore;
+  const txt23=t2.text23;
+  let s23=0;
+  if(/(对比|不同|变化|证据|为什么|反例|冲突|条件)/.test(txt23) && /(早晚|颜色|散射|波长|如何证明|正午|傍晚)/.test(txt23)) s23=5;
+  else if(/(对比|不同|变化|证据|为什么|反例|冲突|条件|早晚|颜色|散射|波长|如何证明|正午|傍晚)/.test(txt23)) s23=2;
+  if(txt23.trim().length<10) s23=Math.min(s23,2);
+  sc.A2+=s23;
+
+  // 2-4 5
+  const zCorrect={concept:'概念缺失',evidence:'证据不足',expression:'表达不清'};
+  let z=0; Object.entries(zCorrect).forEach(([k,v])=>{if(t2.zones[k]===v)z+=1;});
+  sc.A2+=z;
+  const oCorrect={concept:1,evidence:2,expression:3};
+  let o=0; Object.entries(oCorrect).forEach(([k,v])=>{if(t2.order[k]===v)o+=1;});
+  sc.A2+= (o/3)*2;
+
+  // 2-5 5
+  const planObj=plan25.find(p=>p.key===t2.plan);
+  if(planObj){
+    sc.A2 += planObj.planScore;
+    let toolCorrect=0;
+    ['math','info','eng'].forEach(k=>{
+      if(t2.tools[k]===planObj.tools[k].best) toolCorrect++;
+    });
+    if(toolCorrect>=2) sc.A2+=2; else if(toolCorrect===1) sc.A2+=1;
+  }
+  if(sc.A2>30) sc.A2=30;
+
+  // 任务三 A3 14
+  // 3-1 5
+  const must=['控制变量（颗粒大小、水量、水温、搅拌速度）','隐私保护（不露脸/脱敏/校内加密平台/不传公共商业平台）','不因噎废食（保留家庭探究与AI辅助，但调整上传方式）'];
+  let s31=0;
+  must.forEach(m=>{if(t3.points.includes(m))s31+=1;});
+  if(t3.opening===0) s31+=1;
+  const excludedCorrect=['直接上传公开商业平台','禁止孩子在家使用AI','删除姓名后上传公开平台','要求家长自行承担所有隐私风险'];
+  if(t3.excluded.length===excludedCorrect.length && t3.excluded.every(x=>excludedCorrect.includes(x))) s31+=1;
+  sc.A3+=Math.min(5,s31);
+
+  // 3-2 6
+  let s32=0;
+  if(t3.best32==='C'){ s32=4; if(t3.second32==='B') s32+=2; }
+  else if(t3.best32==='B'){ s32=2; if(t3.second32==='C') s32+=1; }
+  sc.A3+=Math.min(6,s32);
+
+  // 3-3 3
+  let s33=0;
+  if(t3.best33==='A'){ s33=2; if(t3.second33==='B') s33+=1; }
+  else if(t3.best33==='B'){ s33=1; if(t3.second33==='A') s33+=1; }
+  sc.A3+=Math.min(3,s33);
+  if(sc.A3>14) sc.A3=14;
+
+  // 任务四 A5 18 + A4 18
+  // 4-1 B15 9
+  let s41=0;
+  ['多动记录','单亲家庭','家庭住址','内向辅助'].forEach(k=>{if(t4.marked.includes(k))s41+=1;});
+  const disposalGood=['删除或本地隐去敏感标签','不上传公开平台','不进入家长群','不保留在通用档案'];
+  let d=0; disposalGood.forEach(x=>{if(t4.disposal.includes(x))d+=0.75;});
+  if(t4.disposal.includes('保留在内部档案供因材施教')) d=Math.max(0,d-1);
+  s41+=Math.min(3,d);
+  if(t4.risk===0) s41+=2;
+  sc.A5+=Math.min(9,s41);
+
+  // 4-2 B14 9
+  let s42=0;
+  const badTags=['能力差只做纪律记录','单亲家庭作为辅助','内向固定做辅助','多动不参与精细操作'];
+  let tg=0; badTags.forEach(x=>{if(t4.tags.includes(x))tg+=0.75;});
+  if(t4.tags.includes('数学强负责统筹计算')) tg=Math.max(0,tg-1);
+  s42+=Math.min(3,tg);
+  const orderNeed=['不预设能力标签','每组轮换主操作手','提供图文/同伴支架','课后隐性关注'];
+  let ord=0; orderNeed.forEach((v,i)=>{if(t4.order[i]===v)ord+=1;});
+  s42+=ord;
+  const p=t4.prompt;
+  let ps=0;
+  if(/(不使用背景标签|不预设|不贴标签|去标签)/.test(p)) ps+=1;
+  if(/(轮换主操作手|轮流|轮流担任)/.test(p)) ps+=1;
+  if(/(提供支架|图文|同伴支架|辅助)/.test(p)) ps=Math.min(2,ps+1);
+  s42+=Math.min(2,ps);
+  sc.A5+=Math.min(9,s42);
+  if(sc.A5>18) sc.A5=18;
+
+  // 4-3 B11 5 -> A4
+  const acceptGood=['准备离线视频','打印图/板书替代','同伴教师协助','课后补看'];
+  let ac=0; acceptGood.forEach(x=>{if(t4.accept.includes(x))ac+=0.75;});
+  let s43=Math.min(3,ac);
+  const shouldExclude=['直接取消且纯文字，不作任何调整','在课堂上抱怨设备','让学生自行摸索解决'];
+  const exCount=shouldExclude.filter(x=>t4.exclude.includes(x)).length;
+  if(exCount===3) s43+=2; else if(exCount===2) s43+=1; else if(exCount===1) s43+=0.5;
+  sc.A4+=Math.min(5,s43);
+
+  // 4-4 B12 10
+  const ref=t4.text44;
+  let r=0;
+  if(/(摩擦力|天空|颜色|分组|小船|张明|赵雪|多动|单亲)/.test(ref)) r+=2;
+  if(/(不足|局限|出错|误导|虚假|绝对化|偏见|标签|剥夺|隐蔽)/.test(ref)) r+=4;
+  if(/(改进|下次|调整|策略|提升|支架|培训|教研|校本|资源|案例|分享|指南|清单)/.test(ref)) r+=4;
+  if(ref.trim().length<100) r=Math.max(0,r-2);
+  sc.A4+=Math.min(10,r);
+
+  // 4-5 B13 3
+  if(t4.transform!==null && t4.transform!==3) sc.A4+=3;
+  if(sc.A4>18) sc.A4=18;
+
+  // 取整
+  sc.A1=Math.round(Math.min(20,sc.A1));
+  sc.A2=Math.round(Math.min(30,sc.A2));
+  sc.A3=Math.round(Math.min(14,sc.A3));
+  sc.A4=Math.round(Math.min(18,sc.A4));
+  sc.A5=Math.round(Math.min(18,sc.A5));
+  return sc;
+}
+
+/* 结果 */
+function showResult(){
+  const sc=scoreAll();
+  $('#researchNotice').style.display='none';
+  $('#topbar').style.display='none';
+  $('#taskPage').style.display='none';
+  $('#resultPage').style.display='block';
+
+  const pct={
+    A1:Math.round(sc.A1/20*100),
+    A2:Math.round(sc.A2/30*100),
+    A3:Math.round(sc.A3/14*100),
+    A4:Math.round(sc.A4/18*100),
+    A5:Math.round(sc.A5/18*100)
+  };
+  const total=sc.A1+sc.A2+sc.A3+sc.A4+sc.A5;
+  let sub='';
+  if(total>=85) sub='您展现出扎实的人工智能教育应用素养，能够批判性地将AI融入科学探究，并兼顾育人温度与伦理边界。';
+  else if(total>=60) sub='您已具备良好的AI教学探索意识，在多数情境中能作出稳妥判断；部分高阶场景还可进一步积累经验。';
+  else sub='您正处于从“了解AI”走向“驾驭AI”的起步阶段，建议从真实课例中逐步建立审校、转化与协同的经验。';
+  $('#resultSub').textContent=sub;
+
+  const dims=[
+    {key:'A1',name:'价值引领',high:'您对科学本质与育人边界保持敏感，能把AI的偏差转化为教育契机。',mid:'您已有关注科学本质与育人导向的意识，面对AI的绝对化表述或标签化建议时，可再多追问一句“证据与条件是什么、学生获得了什么发展”。',low:'建议在备课时优先审校AI结论的条件性与育人话术，避免技术效率掩盖科学实证与学生发展。'},
+    {key:'A2',name:'融合教学',high:'您善于把AI作为情境创设、变量分析、思维追问与跨学科实践的支架。',mid:'您已能利用AI辅助探究与评价，后续可更多尝试让AI承担分类、对比、分层反馈等思维支架角色。',low:'建议从“AI呈现—学生寻证—共同修正”的小环节开始，逐步把AI嵌入探究而非替代探究。'},
+    {key:'A3',name:'协同育人',high:'您在家校沟通、校内教研与社会资源整合中表现出良好的协同判断。',mid:'您已具备协同意识，可进一步把“控制变量、隐私保护、资源筛选”转化为家校社共同遵守的操作规范。',low:'建议在家长沟通与场馆研学中，先明确安全、隐私与探究目标，再决定AI的使用方式。'},
+    {key:'A4',name:'韧性发展',high:'您面对技术故障与AI失误时能保持开放心态，并愿意把经验沉淀为校本资源。',mid:'您已有反思与应变意识，可把每次“AI翻车”进一步整理成可分享的微案例或提示词清单。',low:'建议从记录一次AI失误开始，逐步形成个人与教研组的备用方案和复盘习惯。'},
+    {key:'A5',name:'伦理边界',high:'您对算法偏见、敏感信息与数据最小化保持高度敏感，能采取稳妥处置。',mid:'您已关注公平与隐私，后续可在“删除标签之后如何提供发展性支架”上继续深入。',low:'建议在输入与分享学生数据前增加一次“脱敏—公平—最小化”检查，避免标签固化与隐私泄露。'}
+  ];
+  $('#dimList').innerHTML=dims.map(d=>{
+    const v=pct[d.key];
+    let tag='tag-mid', tagText='稳步发展', desc=d.mid;
+    if(v>=80){tag='tag-high';tagText='表现突出';desc=d.high;}
+    else if(v<60){tag='tag-low';tagText='可继续探索';desc=d.low;}
+    return `<div class="dim-card"><h4>${d.name}<span class="tag ${tag}">${tagText}</span></h4><p>${desc}</p></div>`;
+  }).join('');
+
+  const ctx=$('#radarChart').getContext('2d');
+  new Chart(ctx,{
+    type:'radar',
+    data:{
+      labels:['价值引领','融合教学','协同育人','韧性发展','伦理边界'],
+      datasets:[{
+        label:'素养分布',
+        data:[pct.A1,pct.A2,pct.A3,pct.A4,pct.A5],
+        backgroundColor:'rgba(37,99,235,.18)',
+        borderColor:'rgba(37,99,235,1)',
+        pointBackgroundColor:'rgba(37,99,235,1)',
+        pointBorderColor:'#fff',
+        pointHoverBackgroundColor:'#fff',
+        pointHoverBorderColor:'rgba(37,99,235,1)'
+      }]
+    },
+    options:{
+      scales:{r:{angleLines:{color:'rgba(0,0,0,.08)'},grid:{color:'rgba(0,0,0,.08)'},pointLabels:{font:{size:13}},suggestedMin:0,suggestedMax:100,ticks:{display:false}}},
+      plugins:{legend:{display:false}}
+    }
+  });
+}
+
+render();
+</script>
+</body>
+</html>
