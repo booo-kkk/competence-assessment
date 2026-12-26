@@ -121,7 +121,7 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
   </div>
 </div>
 
-<aside id="researchNotice" style="max-width:920px;margin:16px auto 0;padding:0 16px;color:#4b5563;font-size:13px">本演练将记录作答内容、成绩和用时，用于研究汇总。请勿在文本题中填写真实姓名、联系方式或学生个人信息。提交后结果将自动保存。</aside>
+<aside id="researchNotice" style="max-width:920px;margin:16px auto 0;padding:0 16px;color:#4b5563;font-size:13px">本演练将记录您填写的姓名或称呼、作答内容、成绩和用时，仅供研究负责人进行研究汇总。请勿在文本题中填写真实姓名、联系方式或学生个人信息。提交后结果将自动保存。</aside>
 <div class="page" id="taskPage"></div>
 
 <div class="result-page" id="resultPage">
@@ -144,7 +144,7 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
 <script>
 (() => {
  const key='competence-pending-v2';
- let pending=null,busy=false,inviteCode=null,started=0;
+ let pending=null,busy=false,participantName=null,started=0;
  const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
  let attemptId=uuid();
  try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
@@ -159,20 +159,20 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  async function transmit(){
   const {r,data}=await request('/api/submissions',pending);
   if(r.ok&&data.accepted===true&&data.attemptId===pending.attemptId){const id=pending.attemptId;pending=null;try{sessionStorage.removeItem(key)}catch{};return {id}}
-  if(data.error==='CODE_USED')return {used:true};
+  if(data.error==='CODE_USED'||data.error==='ATTEMPT_CONFLICT')return {used:true};
   throw Error(data.error||'未确认');
  }
  async function send(){
   if(busy||!pending)return;busy=true;display('正在保存研究记录，请稍候…');
-  try{const result=await transmit();if(result.used)display('此匿名参与码已提交过其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
+  try{const result=await transmit();if(result.used)display('此提交编号已关联其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
   catch{display('尚未确认保存。请勿关闭本页，检查网络后重试。您的诊断报告仍可查看。',true)}
   finally{busy=false}
  }
  window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
  window.researchSubmit=(state,scores)=>{
-  if(!inviteCode){display('尚未验证参与码，无法保存。请联系研究负责人。');return}
+  if(!participantName){display('尚未填写姓名，无法保存。');return}
   if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
-  pending={inviteCode,attemptId,assessmentVersion:'original-v1',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
+  pending={participantName,attemptId,assessmentVersion:'original-v1',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
   try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
   send();
  };
@@ -180,15 +180,14 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
   const page=document.getElementById('taskPage'),notice=document.getElementById('researchNotice');
   page.hidden=true;page.inert=true;
   const panel=document.createElement('section');panel.style.cssText='max-width:640px;margin:28px auto;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-sizing:border-box';
-  panel.innerHTML='<h2 style="margin:0 0 12px;color:#17263d;font-size:22px">开始匿名演练</h2><p style="font-size:14px;line-height:1.6;color:#4b5563">请输入研究负责人发放的一次性参与码。系统不要求姓名、手机号或学校信息；请勿在作答中填写可识别个人的信息。</p><form id="inviteForm"><label for="inviteInput">匿名参与码</label><input id="inviteInput" type="text" autocomplete="off" maxlength="24" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX" required style="width:100%;box-sizing:border-box;padding:12px;margin:8px 0 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:18px"><button class="btn btn-primary" type="submit">验证并开始测试</button></form><p id="inviteStatus" role="status" aria-live="polite" style="color:#475569;margin:12px 0 0"></p>';
+  panel.innerHTML='<h2 style="margin:0 0 12px;color:#17263d;font-size:22px">开始演练</h2><p style="font-size:14px;line-height:1.6;color:#4b5563">请输入姓名或称呼。您的姓名、成绩和作答内容将保存至研究后台，仅供研究负责人查看。请勿填写手机号、身份证号码等无关信息。</p><form id="nameForm"><label for="nameInput">姓名 / 称呼</label><input id="nameInput" type="text" autocomplete="name" maxlength="80" placeholder="请输入姓名或称呼" required style="width:100%;box-sizing:border-box;padding:12px;margin:8px 0 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:18px"><button class="btn btn-primary" type="submit">开始测试</button></form><p id="inviteStatus" role="status" aria-live="polite" style="color:#475569;margin:12px 0 0"></p>';
   notice.after(panel);
-  const form=panel.querySelector('form'),input=panel.querySelector('input'),status=panel.querySelector('#inviteStatus'),button=form.querySelector('button');
-  function openTest(code){inviteCode=code;started=Date.now();panel.remove();page.hidden=false;page.inert=false;window.scrollTo(0,0)}
-  form.onsubmit=async ev=>{ev.preventDefault();button.disabled=true;status.textContent='验证中…';const code=input.value.trim().toUpperCase();try{const {r,data}=await request('/api/invite/check',{inviteCode:code});if(r.ok&&data.available){openTest(code);return}status.textContent=data.error==='CODE_USED'?'此参与码已完成测试，请勿重复作答。':data.error==='INVALID_CODE'?'参与码无效，请核对后重试。':'暂时无法验证，请稍后重试。'}catch{status.textContent='网络连接失败，请重试。'}finally{button.disabled=false}};
+  const form=panel.querySelector('form'),input=panel.querySelector('input'),status=panel.querySelector('#inviteStatus');
+  form.onsubmit=ev=>{ev.preventDefault();const name=input.value.trim();if(!name||Array.from(name).length>80||/[\p{Cc}\p{Cf}]/u.test(name)){status.textContent='请输入有效的姓名或称呼。';return}participantName=name;started=Date.now();panel.remove();page.hidden=false;page.inert=false;window.scrollTo(0,0)};
   if(pending){
     form.hidden=true;status.textContent='检测到上一份未确认的提交。请先恢复提交，避免重复作答。';
-    const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='继续提交';retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;try{const result=await transmit();status.textContent=result.used?'此参与码已有其他提交，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){retry.remove();discard.remove()}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
-    const discard=document.createElement('button');discard.className='btn btn-ghost';discard.textContent='放弃未确认记录';discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};retry.remove();discard.remove();form.hidden=false;status.textContent='请输入参与码。'};panel.append(retry,discard);
+    const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='继续提交';retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;try{const result=await transmit();status.textContent=result.used?'此提交编号已关联其他记录，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){retry.remove();discard.remove()}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
+    const discard=document.createElement('button');discard.className='btn btn-ghost';discard.textContent='放弃未确认记录';discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};retry.remove();discard.remove();form.hidden=false;status.textContent='请输入姓名或称呼。'};panel.append(retry,discard);
   }
  });
 })();
