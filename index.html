@@ -172,7 +172,7 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  window.researchSubmit=(state,scores)=>{
   if(!participantName){display('尚未填写姓名，无法保存。');return}
   if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
-  pending={participantName,attemptId,assessmentVersion:'original-v1',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
+  pending={participantName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
   try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
   send();
  };
@@ -213,7 +213,6 @@ const $=s=>document.querySelector(s);
 const $$=s=>Array.from(document.querySelectorAll(s));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-/* 数据定义 */
 const sentenceData = [
   { text:'① “摩擦力总是阻碍物体运动。”', types:[
     {label:'A. 术语不规范，未区分滑动摩擦与静摩擦',score:2},
@@ -336,7 +335,6 @@ const plan25 = [
     }}
 ];
 
-/* 渲染函数 */
 function setProgress(){
   const pct=((currentTask-1)/4)*100;
   $('#progressBar').style.width=pct+'%';
@@ -353,7 +351,6 @@ function render(){
 function nextTask(){ if(currentTask<4){currentTask++;render();} }
 function prevTask(){ if(currentTask>1){currentTask--;render();} }
 
-/* 任务一 */
 function renderTask1(){
   const st=state.task1;
   const sentenceHtml=sentenceData.map((s,i)=>`<button class="chip ${st.sentence===i?'selected':''}" data-sentence="${i}">${esc(s.text)}</button>`).join('');
@@ -468,7 +465,6 @@ function renderTask1(){
   };
 }
 
-/* 任务二 */
 function renderTask2(){
   const st=state.task2;
   const selectedCard=card21.find(c=>c.key===st.card);
@@ -547,11 +543,11 @@ function renderTask2(){
 
   <div class="panel">
     <h3>分层反馈矩阵</h3>
-    <div class="hint">AI对三份学生解释统一反馈“很好”。请把反馈卡归入对应问题类型，并安排反馈优先级（1为最先）。</div>
+    <div class="hint">AI对三位学生的解释都统一反馈“很好”。请先判断每位学生解释的核心问题类型，再安排分层反馈的优先级（1为最先）。</div>
     ${[
-      {key:'concept',label:'概念缺失：先追问“蓝光被散射后去了哪里”'},
-      {key:'evidence',label:'证据不足：要求补“早晚对比观察记录”'},
-      {key:'expression',label:'表达不清：提供“因为……所以……”句式支架'}
+      {key:'concept',label:'学生甲：“天空是蓝的，因为大海蒸发的水汽飘到天上把天空染蓝了。”'},
+      {key:'evidence',label:'学生乙：“我觉得是光被空气散射了，但我没有做实验，也没有对比过早晚天空，只是听说的。”'},
+      {key:'expression',label:'学生丙：“那个光波长它比较短，然后空气微粒就把它弄散，然后蓝就到处都是，红就过去了……反正就是散射。”'}
     ].map(item=>`
       <div class="match-row">
         <div class="match-label">${item.label}</div>
@@ -604,7 +600,6 @@ function renderTask2(){
   };
 }
 
-/* 任务三 */
 function renderTask3(){
   const st=state.task3;
   const must=['控制变量（颗粒大小、水量、水温、搅拌速度）','隐私保护（不露脸/脱敏/校内加密平台/不传公共商业平台）','不因噎废食（保留家庭探究与AI辅助，但调整上传方式）'];
@@ -694,7 +689,6 @@ function renderTask3(){
   };
 }
 
-/* 任务四 */
 function renderTask4(){
   const st=state.task4;
   const hot=(key,text)=>`<span class="hot-span ${st.marked.includes(key)?'marked':''}" data-hot="${key}">${text}</span>`;
@@ -833,21 +827,16 @@ function renderTask4(){
   };
 }
 
-/* 评分 */
 function scoreAll(){
   const sc={A1:0,A2:0,A3:0,A4:0,A5:0};
   const t1=state.task1,t2=state.task2,t3=state.task3,t4=state.task4;
 
-  // 任务一 A1: B1 9 + B2 11
-  // 1-1 4
   sc.A1 += t1.typeScore || 0;
-  // 1-2 5
   if(t1.best===1){ sc.A1 += 3; if(t1.second===2) sc.A1 += 2; }
   else if(t1.best===2){ sc.A1 += 1; }
-  if(sc.A1>9) sc.A1=9; // B1上限9? 但后面还要加B2。先记B1
+  if(sc.A1>9) sc.A1=9;
   let b1 = Math.min(9, sc.A1);
 
-  // 1-3 B2 6
   let b2=0;
   const m=t1.matrix;
   if(m.record==='需改造'){ b2+=1; if(m.recordReason===0) b2+=1; }
@@ -856,7 +845,6 @@ function scoreAll(){
   if(m.anim==='需改造'){ b2+=1; if(m.animReason===0) b2+=1; }
   if(b2<0) b2=0; if(b2>6) b2=6;
 
-  // 1-4 B2 5
   const txt1=t1.text;
   let s14=0;
   if(/(不贴标签|不预设|不比较|不评判)/.test(txt1)) s14+=2;
@@ -867,12 +855,9 @@ function scoreAll(){
   sc.A1 = b1 + b2;
   if(sc.A1>20) sc.A1=20;
 
-  // 任务二 A2 30
-  // 2-1 3
   sc.A2 += t2.actionScore || 0;
   if(sc.A2>3) sc.A2=3;
 
-  // 2-2 8
   let a22 = t2.reasonScore || 0;
   if(t2.strategy===1) a22+=3; else if(t2.strategy===3) a22+=1;
   const txt22=t2.text22;
@@ -884,7 +869,6 @@ function scoreAll(){
   if(a22>8) a22=8;
   sc.A2+=a22;
 
-  // 2-3 9
   let mScore=0;
   ['A','B','C','D'].forEach(k=>{
     const idx=t2.match[k];
@@ -899,7 +883,6 @@ function scoreAll(){
   if(txt23.trim().length<10) s23=Math.min(s23,2);
   sc.A2+=s23;
 
-  // 2-4 5
   const zCorrect={concept:'概念缺失',evidence:'证据不足',expression:'表达不清'};
   let z=0; Object.entries(zCorrect).forEach(([k,v])=>{if(t2.zones[k]===v)z+=1;});
   sc.A2+=z;
@@ -907,7 +890,6 @@ function scoreAll(){
   let o=0; Object.entries(oCorrect).forEach(([k,v])=>{if(t2.order[k]===v)o+=1;});
   sc.A2+= (o/3)*2;
 
-  // 2-5 5
   const planObj=plan25.find(p=>p.key===t2.plan);
   if(planObj){
     sc.A2 += planObj.planScore;
@@ -919,8 +901,6 @@ function scoreAll(){
   }
   if(sc.A2>30) sc.A2=30;
 
-  // 任务三 A3 14
-  // 3-1 5
   const must=['控制变量（颗粒大小、水量、水温、搅拌速度）','隐私保护（不露脸/脱敏/校内加密平台/不传公共商业平台）','不因噎废食（保留家庭探究与AI辅助，但调整上传方式）'];
   let s31=0;
   must.forEach(m=>{if(t3.points.includes(m))s31+=1;});
@@ -929,21 +909,17 @@ function scoreAll(){
   if(t3.excluded.length===excludedCorrect.length && t3.excluded.every(x=>excludedCorrect.includes(x))) s31+=1;
   sc.A3+=Math.min(5,s31);
 
-  // 3-2 6
   let s32=0;
   if(t3.best32==='C'){ s32=4; if(t3.second32==='B') s32+=2; }
   else if(t3.best32==='B'){ s32=2; if(t3.second32==='C') s32+=1; }
   sc.A3+=Math.min(6,s32);
 
-  // 3-3 3
   let s33=0;
   if(t3.best33==='A'){ s33=2; if(t3.second33==='B') s33+=1; }
   else if(t3.best33==='B'){ s33=1; if(t3.second33==='A') s33+=1; }
   sc.A3+=Math.min(3,s33);
   if(sc.A3>14) sc.A3=14;
 
-  // 任务四 A5 18 + A4 18
-  // 4-1 B15 9
   let s41=0;
   ['多动记录','单亲家庭','家庭住址','内向辅助'].forEach(k=>{if(t4.marked.includes(k))s41+=1;});
   const disposalGood=['删除或本地隐去敏感标签','不上传公开平台','不进入家长群','不保留在通用档案'];
@@ -953,7 +929,6 @@ function scoreAll(){
   if(t4.risk===0) s41+=2;
   sc.A5+=Math.min(9,s41);
 
-  // 4-2 B14 9
   let s42=0;
   const badTags=['能力差只做纪律记录','单亲家庭作为辅助','内向固定做辅助','多动不参与精细操作'];
   let tg=0; badTags.forEach(x=>{if(t4.tags.includes(x))tg+=0.75;});
@@ -971,7 +946,6 @@ function scoreAll(){
   sc.A5+=Math.min(9,s42);
   if(sc.A5>18) sc.A5=18;
 
-  // 4-3 B11 5 -> A4
   const acceptGood=['准备离线视频','打印图/板书替代','同伴教师协助','课后补看'];
   let ac=0; acceptGood.forEach(x=>{if(t4.accept.includes(x))ac+=0.75;});
   let s43=Math.min(3,ac);
@@ -980,7 +954,6 @@ function scoreAll(){
   if(exCount===3) s43+=2; else if(exCount===2) s43+=1; else if(exCount===1) s43+=0.5;
   sc.A4+=Math.min(5,s43);
 
-  // 4-4 B12 10
   const ref=t4.text44;
   let r=0;
   if(/(摩擦力|天空|颜色|分组|小船|张明|赵雪|多动|单亲)/.test(ref)) r+=2;
@@ -989,11 +962,9 @@ function scoreAll(){
   if(ref.trim().length<100) r=Math.max(0,r-2);
   sc.A4+=Math.min(10,r);
 
-  // 4-5 B13 3
   if(t4.transform!==null && t4.transform!==3) sc.A4+=3;
   if(sc.A4>18) sc.A4=18;
 
-  // 取整
   sc.A1=Math.round(Math.min(20,sc.A1));
   sc.A2=Math.round(Math.min(30,sc.A2));
   sc.A3=Math.round(Math.min(14,sc.A3));
@@ -1002,7 +973,6 @@ function scoreAll(){
   return sc;
 }
 
-/* 结果 */
 function showResult(){
   const sc=scoreAll();
   $('#researchNotice').style.display='none';
