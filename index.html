@@ -177,6 +177,7 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
  let attemptId=uuid();
  try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
+ if(pending&&pending.answers&&'fullTime' in pending.answers){delete pending.answers.fullTime;try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}}
  async function request(path,payload){
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
   try{const r=await fetch((window.RESEARCH_API_BASE||'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});const data=await r.json();return {r,data}}finally{clearTimeout(timer)}
@@ -194,7 +195,7 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  async function send(){
   if(busy||!pending)return;busy=true;display('正在保存研究记录，请稍候…');
   try{const result=await transmit();if(result.used)display('此提交编号已关联其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
-  catch{display('尚未确认保存。请勿关闭本页，检查网络后重试。您的诊断报告仍可查看。',true)}
+  catch(e){display('尚未确认保存（'+(e&&e.message?e.message:'网络错误')+'）。请勿关闭本页，重试或联系研究负责人。您的诊断报告仍可查看。',true)}
   finally{busy=false}
  }
  window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
@@ -203,7 +204,6 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
   if(!participantName){display('尚未填写姓名，无法保存。');return}
   if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
   const answers=JSON.parse(JSON.stringify(state));
-  answers.fullTime=participantFullTime;
   pending={participantName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers,clientScores:scores};
   try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
   send();
