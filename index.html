@@ -128,6 +128,13 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
     <h3>四、知情同意</h3>
     <p>点击“同意并开始测评”，即表示您已阅读上述说明，自愿参与本次测评并同意数据用于研究分析。</p>
 
+    <div id="pendingNotice" style="display:none;border:1px solid #f59e0b;background:#fffbeb;border-radius:10px;padding:12px;margin-bottom:14px">
+      <p style="margin:0 0 8px;font-size:14px;color:#92400e">检测到上一份未确认的提交。请先恢复提交，避免重复作答。</p>
+      <p id="pendingStatus" role="status" style="margin:0 0 8px;font-size:14px;color:#475569"></p>
+      <button class="btn btn-primary" id="pendingRetry" type="button">继续提交</button>
+      <button class="btn btn-ghost" id="pendingDiscard" type="button">放弃未确认记录</button>
+    </div>
+
     <div class="intro-actions">
       <button class="btn btn-ghost" onclick="alert('感谢关注，您可关闭页面。')">暂不参与</button>
       <button class="btn btn-primary" id="startBtn" onclick="beginAssessment()">同意并开始测评</button>
@@ -151,6 +158,7 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
   <div class="result-card">
     <h1>实战演练诊断报告</h1>
     <p class="result-sub" id="resultSub"></p>
+    <section id="submissionStatus" role="status" aria-live="polite" style="padding:12px;margin:12px 0;border:1px solid #e5e7eb;border-radius:10px;background:#f8fafc"></section>
     <div class="chart-box"><canvas id="radarChart"></canvas></div>
     <div class="dim-list" id="dimList"></div>
     <div class="footer-actions" style="justify-content:center">
@@ -159,6 +167,58 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
   </div>
 </div>
 
+<script>
+window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/assessment-api";
+</script>
+<script>
+(() => {
+ const key='competence-pending-v2';
+ let pending=null,busy=false,participantName=null,participantFullTime=null,started=0;
+ const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+ let attemptId=uuid();
+ try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
+ async function request(path,payload){
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
+  try{const r=await fetch((window.RESEARCH_API_BASE||'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});const data=await r.json();return {r,data}}finally{clearTimeout(timer)}
+ }
+ function display(msg,retry=false){
+  const node=document.getElementById('submissionStatus');if(!node)return;
+  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b)}
+ }
+ async function transmit(){
+  const {r,data}=await request('/api/submissions',pending);
+  if(r.ok&&data.accepted===true&&data.attemptId===pending.attemptId){const id=pending.attemptId;pending=null;try{sessionStorage.removeItem(key)}catch{};return {id}}
+  if(data.error==='CODE_USED'||data.error==='ATTEMPT_CONFLICT')return {used:true};
+  throw Error(data.error||'未确认');
+ }
+ async function send(){
+  if(busy||!pending)return;busy=true;display('正在保存研究记录，请稍候…');
+  try{const result=await transmit();if(result.used)display('此提交编号已关联其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
+  catch{display('尚未确认保存。请勿关闭本页，检查网络后重试。您的诊断报告仍可查看。',true)}
+  finally{busy=false}
+ }
+ window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
+ window.researchBegin=(name,fullTime)=>{participantName=name;participantFullTime=fullTime||null;started=Date.now()};
+ window.researchSubmit=(state,scores)=>{
+  if(!participantName){display('尚未填写姓名，无法保存。');return}
+  if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
+  const answers=JSON.parse(JSON.stringify(state));
+  answers.fullTime=participantFullTime;
+  pending={participantName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers,clientScores:scores};
+  try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
+  send();
+ };
+ document.addEventListener('DOMContentLoaded',()=>{
+  if(!pending)return;
+  const notice=document.getElementById('pendingNotice'),status=document.getElementById('pendingStatus'),startBtn=document.getElementById('startBtn');
+  if(!notice)return;
+  notice.style.display='block';if(startBtn)startBtn.disabled=true;
+  const retry=document.getElementById('pendingRetry'),discard=document.getElementById('pendingDiscard');
+  retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;status.textContent='正在保存研究记录，请稍候…';try{const result=await transmit();status.textContent=result.used?'此提交编号已关联其他记录，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){notice.style.display='none';if(startBtn)startBtn.disabled=false}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
+  discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};notice.style.display='none';if(startBtn)startBtn.disabled=false};
+ });
+})();
+</script>
 <script>
 const participant = { name:'', fullTime:null };
 
@@ -169,6 +229,7 @@ function beginAssessment(){
   if(!checked){ alert('请选择是否为专职科学教师。'); return; }
   participant.name = name;
   participant.fullTime = checked.value;
+  if(window.researchBegin) window.researchBegin(name, checked.value);
   document.getElementById('introPage').style.display='none';
   document.getElementById('topbar').style.display='block';
   document.getElementById('taskPage').style.display='block';
@@ -833,6 +894,7 @@ function renderTask4(){
     markUnanswered(errs);
     if(errs.length){ alert('还有题目未完成，已用红框标出，请补充后再提交。敏感信息至少选择一项；复盘反思不少于100字。'); return; }
     clearUnanswered();
+    if(window.researchSubmit) window.researchSubmit(state, scoreAll());
     showResult();
   };
 }
@@ -931,10 +993,7 @@ function scoreAll(){
   if(sc.A3>14) sc.A3=14;
 
   let s41=0;
-  const hotKeys=['多动记录','单亲家庭','家庭住址','内向辅助'];
-  const hotCount=hotKeys.filter(k=>t4.marked.includes(k)).length;
-  if(hotCount===4) s41+=4;
-  else if(hotCount>0) s41+=2;
+  ['多动记录','单亲家庭','家庭住址','内向辅助'].forEach(k=>{if(t4.marked.includes(k))s41+=1;});
   const disposalGood=['删除或本地隐去敏感标签','不上传公开平台','不进入家长群','不保留在通用档案'];
   let d=0; disposalGood.forEach(x=>{if(t4.disposal.includes(x))d+=0.75;});
   if(t4.disposal.includes('保留在内部档案供因材施教')) d=Math.max(0,d-1);
