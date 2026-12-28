@@ -4,7 +4,35 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>科学教师 AI 教学实战演练</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+/* Dependency-free radar renderer for the five-dimension original report.
+   Implements only the Chart constructor and configuration used by this assessment. */
+window.Chart = class {
+  constructor(ctx, config) {
+    const canvas = ctx.canvas, names=config.data.labels, values=config.data.datasets[0].data;
+    const draw=()=>{
+      const width=Math.min(420,canvas.parentElement.clientWidth||320), height=width;
+      const dpr=window.devicePixelRatio||1;
+      canvas.style.width=width+'px';canvas.style.height=height+'px';
+      canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const c=width/2, r=width*.30, n=names.length;
+      const pos=(i,f)=>[c+Math.sin(i*Math.PI*2/n)*r*f,c-Math.cos(i*Math.PI*2/n)*r*f];
+      const path=f=>{ctx.beginPath();for(let i=0;i<n;i++){const p=pos(i,typeof f==='number'?f:f[i]);i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.closePath();};
+      ctx.strokeStyle='rgba(0,0,0,.10)';ctx.lineWidth=1;
+      for(let j=1;j<=5;j++){path(j/5);ctx.stroke();}
+      for(let i=0;i<n;i++){ctx.beginPath();ctx.moveTo(c,c);ctx.lineTo(...pos(i,1));ctx.stroke();}
+      path(values.map(v=>Math.max(0,Math.min(100,v))/100));ctx.fillStyle='rgba(37,99,235,.18)';ctx.fill();ctx.strokeStyle='#2563eb';ctx.lineWidth=2;ctx.stroke();
+      for(let i=0;i<n;i++){const [x,y]=pos(i,values[i]/100);ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fillStyle='#2563eb';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();}
+      ctx.font='13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#374151';
+      names.forEach((name,i)=>{const [x,y]=pos(i,1.30);ctx.fillText(name,x,y);});
+      canvas.setAttribute('role','img');canvas.setAttribute('aria-label',names.map((name,i)=>name+': '+values[i]+'%').join('，'));
+    };
+    draw();if(window.ResizeObserver)new ResizeObserver(draw).observe(canvas.parentElement);
+  }
+};
+
+</script>
 <style>
 :root{
   --primary:#2563eb; --primary-light:#eff6ff; --bg:#f3f4f6; --card:#fff;
@@ -115,7 +143,7 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
     <h3>三、基本信息（必填）</h3>
     <div class="form-row">
       <label for="participantName">姓名</label>
-      <input class="form-input" id="participantName" type="text" maxlength="68" placeholder="请输入您的姓名">
+      <input class="form-input" id="participantName" maxlength="80" autocomplete="name" type="text" placeholder="请输入您的姓名">
     </div>
     <div class="form-row">
       <label>您是否为专职科学教师</label>
@@ -127,13 +155,6 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
 
     <h3>四、知情同意</h3>
     <p>点击“同意并开始测评”，即表示您已阅读上述说明，自愿参与本次测评并同意数据用于研究分析。</p>
-
-    <div id="pendingNotice" style="display:none;border:1px solid #f59e0b;background:#fffbeb;border-radius:10px;padding:12px;margin-bottom:14px">
-      <p style="margin:0 0 8px;font-size:14px;color:#92400e">检测到上一份未确认的提交。请先恢复提交，避免重复作答。</p>
-      <p id="pendingStatus" role="status" style="margin:0 0 8px;font-size:14px;color:#475569"></p>
-      <button class="btn btn-primary" id="pendingRetry" type="button">继续提交</button>
-      <button class="btn btn-ghost" id="pendingDiscard" type="button">放弃未确认记录</button>
-    </div>
 
     <div class="intro-actions">
       <button class="btn btn-ghost" onclick="alert('感谢关注，您可关闭页面。')">暂不参与</button>
@@ -155,10 +176,10 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
 <div class="page" id="taskPage"></div>
 
 <div class="result-page" id="resultPage">
+  <section id="submissionStatus" role="status" aria-live="polite" style="padding:12px;margin:12px 0;border:1px solid #e5e7eb;border-radius:10px;background:#f8fafc"></section>
   <div class="result-card">
     <h1>实战演练诊断报告</h1>
     <p class="result-sub" id="resultSub"></p>
-    <section id="submissionStatus" role="status" aria-live="polite" style="padding:12px;margin:12px 0;border:1px solid #e5e7eb;border-radius:10px;background:#f8fafc"></section>
     <div class="chart-box"><canvas id="radarChart"></canvas></div>
     <div class="dim-list" id="dimList"></div>
     <div class="footer-actions" style="justify-content:center">
@@ -173,19 +194,17 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
 <script>
 (() => {
  const key='competence-pending-v2';
- let pending=null,busy=false,participantName=null,participantFullTime=null,started=0;
+ let pending=null,busy=false,participantName=null,fullTime=null,started=0;
  const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
- const ftTag=v=>v==='是'?'（专职科学教师）':v==='否'?'（非专职科学教师）':'';
  let attemptId=uuid();
  try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
- if(pending&&pending.answers&&'fullTime' in pending.answers){const v=pending.answers.fullTime;delete pending.answers.fullTime;if(v&&pending.participantName&&!String(pending.participantName).includes(ftTag(v)))pending.participantName=String(pending.participantName)+ftTag(v);try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}}
  async function request(path,payload){
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
   try{const r=await fetch((window.RESEARCH_API_BASE||'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});const data=await r.json();return {r,data}}finally{clearTimeout(timer)}
  }
  function display(msg,retry=false){
   const node=document.getElementById('submissionStatus');if(!node)return;
-  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b);const d=document.createElement('button');d.type='button';d.className='btn btn-ghost';d.style.marginLeft='10px';d.textContent='复制诊断数据';d.onclick=()=>{const txt=JSON.stringify(pending);const done=()=>{d.textContent='已复制，请发给研究负责人'};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>{window.prompt('请复制以下内容：',txt)});else window.prompt('请复制以下内容：',txt)};node.append(d)}
+  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b)}
  }
  async function transmit(){
   const {r,data}=await request('/api/submissions',pending);
@@ -196,30 +215,35 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  async function send(){
   if(busy||!pending)return;busy=true;display('正在保存研究记录，请稍候…');
   try{const result=await transmit();if(result.used)display('此提交编号已关联其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
-  catch(e){display('尚未确认保存（'+(e&&e.message?e.message:'网络错误')+'）。请勿关闭本页，重试或联系研究负责人。您的诊断报告仍可查看。',true)}
+  catch{display('尚未确认保存。请勿关闭本页，检查网络后重试。您的诊断报告仍可查看。',true)}
   finally{busy=false}
  }
  window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
- window.researchBegin=(name,fullTime)=>{participantName=name;participantFullTime=fullTime||null;started=Date.now()};
  window.researchSubmit=(state,scores)=>{
-  if(!participantName){display('尚未填写姓名，无法保存。');return}
+  if(!participantName||!['是','否'].includes(fullTime)){display('尚未填写姓名，无法保存。');return}
   if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
-  const answers=JSON.parse(JSON.stringify(state));
-  const shownName=participantName+ftTag(participantFullTime);
-  pending={participantName:shownName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers,clientScores:scores};
+  pending={participantName,fullTime,attemptId,assessmentVersion:'researcher-v3',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
   try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
   send();
  };
+ window.researchBegin=(name,status)=>{
+  if(pending||!['是','否'].includes(status))return false;
+  participantName=name;fullTime=status;started=Date.now();return true;
+ };
  document.addEventListener('DOMContentLoaded',()=>{
   if(!pending)return;
-  const notice=document.getElementById('pendingNotice'),status=document.getElementById('pendingStatus'),startBtn=document.getElementById('startBtn');
-  if(!notice)return;
-  notice.style.display='block';if(startBtn)startBtn.disabled=true;
-  const retry=document.getElementById('pendingRetry'),discard=document.getElementById('pendingDiscard');
-  retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;status.textContent='正在保存研究记录，请稍候…';try{const result=await transmit();status.textContent=result.used?'此提交编号已关联其他记录，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){notice.style.display='none';if(startBtn)startBtn.disabled=false}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
-  discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};notice.style.display='none';if(startBtn)startBtn.disabled=false};
+  const intro=document.getElementById('introPage'),actions=intro.querySelector('.intro-actions');
+  const start=document.getElementById('startBtn');start.disabled=true;
+  const status=document.createElement('p');status.setAttribute('role','status');status.textContent='检测到上一份未确认的提交，请先恢复提交，避免重复作答。';
+  actions.before(status);
+  const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='继续提交';
+  const discard=document.createElement('button');discard.className='btn btn-ghost';discard.textContent='放弃未确认记录';
+  retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;try{const result=await transmit();status.textContent=result.used?'此提交编号已关联其他记录，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){retry.remove();discard.remove()}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
+  discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};retry.remove();discard.remove();start.disabled=false;status.textContent='请填写基本信息。'};
+  actions.append(retry,discard);
  });
 })();
+
 </script>
 <script>
 const participant = { name:'', fullTime:null };
@@ -227,11 +251,11 @@ const participant = { name:'', fullTime:null };
 function beginAssessment(){
   const name = document.getElementById('participantName').value.trim();
   const checked = document.querySelector('input[name="fullTime"]:checked');
-  if(!name){ alert('请填写姓名。'); return; }
+  if(!name || Array.from(name).length>80 || /[\p{Cc}\p{Cf}]/u.test(name)){ alert('请输入有效的姓名（最多80字）。'); return; }
   if(!checked){ alert('请选择是否为专职科学教师。'); return; }
+  if(!window.researchBegin(name, checked.value)) return;
   participant.name = name;
   participant.fullTime = checked.value;
-  if(window.researchBegin) window.researchBegin(name, checked.value);
   document.getElementById('introPage').style.display='none';
   document.getElementById('topbar').style.display='block';
   document.getElementById('taskPage').style.display='block';
@@ -896,8 +920,8 @@ function renderTask4(){
     markUnanswered(errs);
     if(errs.length){ alert('还有题目未完成，已用红框标出，请补充后再提交。敏感信息至少选择一项；复盘反思不少于100字。'); return; }
     clearUnanswered();
-    if(window.researchSubmit) window.researchSubmit(state, scoreAll());
     showResult();
+    window.researchSubmit(state, scoreAll());
   };
 }
 
@@ -995,7 +1019,10 @@ function scoreAll(){
   if(sc.A3>14) sc.A3=14;
 
   let s41=0;
-  ['多动记录','单亲家庭','家庭住址','内向辅助'].forEach(k=>{if(t4.marked.includes(k))s41+=1;});
+  const hotKeys=['多动记录','单亲家庭','家庭住址','内向辅助'];
+  const hotCount=hotKeys.filter(k=>t4.marked.includes(k)).length;
+  if(hotCount===4) s41+=4;
+  else if(hotCount>0) s41+=2;
   const disposalGood=['删除或本地隐去敏感标签','不上传公开平台','不进入家长群','不保留在通用档案'];
   let d=0; disposalGood.forEach(x=>{if(t4.disposal.includes(x))d+=0.75;});
   if(t4.disposal.includes('保留在内部档案供因材施教')) d=Math.max(0,d-1);
