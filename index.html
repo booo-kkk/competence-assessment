@@ -185,7 +185,7 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  }
  function display(msg,retry=false){
   const node=document.getElementById('submissionStatus');if(!node)return;
-  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b)}
+  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b);const d=document.createElement('button');d.type='button';d.className='btn btn-ghost';d.style.marginLeft='10px';d.textContent='复制诊断数据';d.onclick=()=>{const txt=JSON.stringify(pending);const done=()=>{d.textContent='已复制，请发给研究负责人'};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>{window.prompt('请复制以下内容：',txt)});else window.prompt('请复制以下内容：',txt)};node.append(d)}
  }
  async function transmit(){
   const {r,data}=await request('/api/submissions',pending);
