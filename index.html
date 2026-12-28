@@ -115,7 +115,7 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
     <h3>三、基本信息（必填）</h3>
     <div class="form-row">
       <label for="participantName">姓名</label>
-      <input class="form-input" id="participantName" type="text" placeholder="请输入您的姓名">
+      <input class="form-input" id="participantName" type="text" maxlength="68" placeholder="请输入您的姓名">
     </div>
     <div class="form-row">
       <label>您是否为专职科学教师</label>
@@ -175,9 +175,10 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
  const key='competence-pending-v2';
  let pending=null,busy=false,participantName=null,participantFullTime=null,started=0;
  const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
+ const ftTag=v=>v==='是'?'（专职科学教师）':v==='否'?'（非专职科学教师）':'';
  let attemptId=uuid();
  try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
- if(pending&&pending.answers&&'fullTime' in pending.answers){delete pending.answers.fullTime;try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}}
+ if(pending&&pending.answers&&'fullTime' in pending.answers){const v=pending.answers.fullTime;delete pending.answers.fullTime;if(v&&pending.participantName&&!String(pending.participantName).includes(ftTag(v)))pending.participantName=String(pending.participantName)+ftTag(v);try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}}
  async function request(path,payload){
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
   try{const r=await fetch((window.RESEARCH_API_BASE||'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});const data=await r.json();return {r,data}}finally{clearTimeout(timer)}
@@ -204,7 +205,8 @@ window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/
   if(!participantName){display('尚未填写姓名，无法保存。');return}
   if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
   const answers=JSON.parse(JSON.stringify(state));
-  pending={participantName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers,clientScores:scores};
+  const shownName=participantName+ftTag(participantFullTime);
+  pending={participantName:shownName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers,clientScores:scores};
   try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
   send();
  };
