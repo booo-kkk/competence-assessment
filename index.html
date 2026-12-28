@@ -4,35 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>科学教师 AI 教学实战演练</title>
-<script>
-/* Dependency-free radar renderer for the five-dimension original report.
-   Implements only the Chart constructor and configuration used by this assessment. */
-window.Chart = class {
-  constructor(ctx, config) {
-    const canvas = ctx.canvas, names=config.data.labels, values=config.data.datasets[0].data;
-    const draw=()=>{
-      const width=Math.min(420,canvas.parentElement.clientWidth||320), height=width;
-      const dpr=window.devicePixelRatio||1;
-      canvas.style.width=width+'px';canvas.style.height=height+'px';
-      canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-      ctx.setTransform(dpr,0,0,dpr,0,0);
-      const c=width/2, r=width*.30, n=names.length;
-      const pos=(i,f)=>[c+Math.sin(i*Math.PI*2/n)*r*f,c-Math.cos(i*Math.PI*2/n)*r*f];
-      const path=f=>{ctx.beginPath();for(let i=0;i<n;i++){const p=pos(i,typeof f==='number'?f:f[i]);i?ctx.lineTo(...p):ctx.moveTo(...p);}ctx.closePath();};
-      ctx.strokeStyle='rgba(0,0,0,.10)';ctx.lineWidth=1;
-      for(let j=1;j<=5;j++){path(j/5);ctx.stroke();}
-      for(let i=0;i<n;i++){ctx.beginPath();ctx.moveTo(c,c);ctx.lineTo(...pos(i,1));ctx.stroke();}
-      path(values.map(v=>Math.max(0,Math.min(100,v))/100));ctx.fillStyle='rgba(37,99,235,.18)';ctx.fill();ctx.strokeStyle='#2563eb';ctx.lineWidth=2;ctx.stroke();
-      for(let i=0;i<n;i++){const [x,y]=pos(i,values[i]/100);ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fillStyle='#2563eb';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();}
-      ctx.font='13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#374151';
-      names.forEach((name,i)=>{const [x,y]=pos(i,1.30);ctx.fillText(name,x,y);});
-      canvas.setAttribute('role','img');canvas.setAttribute('aria-label',names.map((name,i)=>name+': '+values[i]+'%').join('，'));
-    };
-    draw();if(window.ResizeObserver)new ResizeObserver(draw).observe(canvas.parentElement);
-  }
-};
-
-</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 :root{
   --primary:#2563eb; --primary-light:#eff6ff; --bg:#f3f4f6; --card:#fff;
@@ -40,20 +12,35 @@ window.Chart = class {
 }
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
 body{background:var(--bg);color:var(--text);line-height:1.65}
-.topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--border);padding:12px 20px}
+.topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--border);padding:12px 20px;display:none}
 .topbar-inner{max-width:920px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font-size:16px;font-weight:700;color:var(--primary)}
 .progress-wrap{flex:1;max-width:360px}
 .progress-bg{height:8px;background:var(--border);border-radius:99px;overflow:hidden}
 .progress-bar{height:100%;width:0;background:var(--primary);transition:width .35s}
 .step-label{font-size:12px;color:var(--muted);white-space:nowrap}
-.page{max-width:920px;margin:0 auto;padding:22px 16px 60px}
+.page{max-width:920px;margin:0 auto;padding:22px 16px 60px;display:none}
+.intro-page{max-width:820px;margin:0 auto;padding:28px 16px 70px}
+.intro-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:28px;box-shadow:0 4px 18px rgba(0,0,0,.05)}
+.intro-card h1{font-size:22px;color:var(--primary);text-align:center;margin-bottom:8px}
+.intro-sub{text-align:center;color:var(--muted);font-size:14px;margin-bottom:20px}
+.intro-card h3{font-size:16px;margin:18px 0 8px;color:#111827}
+.intro-card p{font-size:14px;color:#374151;margin-bottom:10px}
+.form-row{margin-bottom:14px}
+.form-row label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.form-input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:#fff}
+.form-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #dbeafe}
+.radio-group{display:flex;gap:18px;flex-wrap:wrap;margin-top:4px}
+.radio-item{display:flex;align-items:center;gap:6px;font-size:14px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:9px 12px;cursor:pointer}
+.radio-item input{margin:0}
+.intro-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:22px}
 .ai-bubble{background:#fff;border:1px solid var(--border);border-radius:16px 16px 16px 4px;padding:18px 20px;margin-bottom:18px;box-shadow:0 2px 8px rgba(0,0,0,.03)}
 .ai-bubble .name{font-size:12px;color:var(--primary);font-weight:700;margin-bottom:6px;display:block}
 .scene-tag{display:inline-block;background:#e0e7ff;color:#3730a3;font-size:12px;font-weight:700;padding:3px 9px;border-radius:6px;margin-bottom:10px}
 .quote{background:#f8fafc;border-left:4px solid var(--primary);padding:12px 14px;border-radius:8px;margin:12px 0}
 .quote p{margin:5px 0}
-.panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 2px 10px rgba(0,0,0,.03)}
+.panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 2px 10px rgba(0,0,0,.03);transition:.2s}
+.panel.unanswered{border:2px solid #ef4444 !important;background:#fef2f2 !important}
 .panel h3{font-size:16px;margin-bottom:6px;color:#111827}
 .panel .hint{font-size:13px;color:var(--muted);margin-bottom:12px}
 .q-block{border-top:1px dashed var(--border);padding-top:16px;margin-top:16px}
@@ -111,6 +98,43 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
 </head>
 <body>
 
+<!-- 引导与信息收集页 -->
+<div class="intro-page" id="introPage">
+  <div class="intro-card">
+    <h1>小学科学教师人工智能素养测评说明</h1>
+    <p class="intro-sub">AI 辅助科学教学实战演练</p>
+
+    <p>尊敬的科学教师：您好！感谢您参与本次测评。</p>
+
+    <h3>一、研究目的</h3>
+    <p>本测评旨在了解小学科学教师在日常备课、课堂教学、课后协同与教学反思等真实场景中，理解、判断和运用人工智能工具的专业素养现状。研究结果仅用于学术研究与教师培训资源开发，旨在为小学科学教师提供更具针对性的AI教学支持，不作为个人考核、评优或行政评价依据。</p>
+
+    <h3>二、测评形式与说明</h3>
+    <p>本次测评采用网页情境任务形式，包含“AI备课室、AI课堂舱、AI协同网、AI复盘会”4个连续任务，预计耗时20—25分钟。请您结合真实教学经验独立判断。作答数据将严格保密，仅作整体研究分析；完成后系统将为您生成个人五维素养分布图与改进建议。</p>
+
+    <h3>三、基本信息（必填）</h3>
+    <div class="form-row">
+      <label for="participantName">姓名</label>
+      <input class="form-input" id="participantName" type="text" placeholder="请输入您的姓名">
+    </div>
+    <div class="form-row">
+      <label>您是否为专职科学教师</label>
+      <div class="radio-group">
+        <label class="radio-item"><input type="radio" name="fullTime" value="是">是，专职科学教师</label>
+        <label class="radio-item"><input type="radio" name="fullTime" value="否">否，兼任/转岗/其他学科教师</label>
+      </div>
+    </div>
+
+    <h3>四、知情同意</h3>
+    <p>点击“同意并开始测评”，即表示您已阅读上述说明，自愿参与本次测评并同意数据用于研究分析。</p>
+
+    <div class="intro-actions">
+      <button class="btn btn-ghost" onclick="alert('感谢关注，您可关闭页面。')">暂不参与</button>
+      <button class="btn btn-primary" id="startBtn" onclick="beginAssessment()">同意并开始测评</button>
+    </div>
+  </div>
+</div>
+
 <div class="topbar" id="topbar">
   <div class="topbar-inner">
     <div class="brand">AI 辅助科学教学实战演练</div>
@@ -121,14 +145,12 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
   </div>
 </div>
 
-<aside id="researchNotice" style="max-width:920px;margin:16px auto 0;padding:0 16px;color:#4b5563;font-size:13px">本演练将记录您填写的姓名或称呼、作答内容、成绩和用时，仅供研究负责人进行研究汇总。请勿在文本题中填写真实姓名、联系方式或学生个人信息。提交后结果将自动保存。</aside>
 <div class="page" id="taskPage"></div>
 
 <div class="result-page" id="resultPage">
   <div class="result-card">
     <h1>实战演练诊断报告</h1>
     <p class="result-sub" id="resultSub"></p>
-    <section id="submissionStatus" role="status" aria-live="polite" style="padding:12px;margin:12px 0;border:1px solid #e5e7eb;border-radius:10px;background:#f8fafc"></section>
     <div class="chart-box"><canvas id="radarChart"></canvas></div>
     <div class="dim-list" id="dimList"></div>
     <div class="footer-actions" style="justify-content:center">
@@ -137,63 +159,23 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px #db
   </div>
 </div>
 
-<style>[hidden]{display:none!important}</style>
 <script>
-window.RESEARCH_API_BASE="https://furvetcoeenbulrwadbd.supabase.co/functions/v1/assessment-api";
-</script>
-<script>
-(() => {
- const key='competence-pending-v2';
- let pending=null,busy=false,participantName=null,started=0;
- const uuid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>{if(i===6)v=(v&15)|64;if(i===8)v=(v&63)|128;return v.toString(16).padStart(2,'0')}).join('').replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
- let attemptId=uuid();
- try{pending=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
- async function request(path,payload){
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
-  try{const r=await fetch((window.RESEARCH_API_BASE||'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:ctrl.signal});const data=await r.json();return {r,data}}finally{clearTimeout(timer)}
- }
- function display(msg,retry=false){
-  const node=document.getElementById('submissionStatus');if(!node)return;
-  node.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.style.marginLeft='10px';b.textContent='重试提交';b.onclick=send;node.append(b)}
- }
- async function transmit(){
-  const {r,data}=await request('/api/submissions',pending);
-  if(r.ok&&data.accepted===true&&data.attemptId===pending.attemptId){const id=pending.attemptId;pending=null;try{sessionStorage.removeItem(key)}catch{};return {id}}
-  if(data.error==='CODE_USED'||data.error==='ATTEMPT_CONFLICT')return {used:true};
-  throw Error(data.error||'未确认');
- }
- async function send(){
-  if(busy||!pending)return;busy=true;display('正在保存研究记录，请稍候…');
-  try{const result=await transmit();if(result.used)display('此提交编号已关联其他记录，当前作答未保存。请联系研究负责人处理。');else display('研究记录已保存。提交编号：'+result.id)}
-  catch{display('尚未确认保存。请勿关闭本页，检查网络后重试。您的诊断报告仍可查看。',true)}
-  finally{busy=false}
- }
- window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
- window.researchSubmit=(state,scores)=>{
-  if(!participantName){display('尚未填写姓名，无法保存。');return}
-  if(pending){display('上一份作答尚未确认提交，请先重试。',true);return}
-  pending={participantName,attemptId,assessmentVersion:'researcher-v2',durationSeconds:Math.max(0,Math.round((Date.now()-started)/1000)),answers:JSON.parse(JSON.stringify(state)),clientScores:scores};
-  try{sessionStorage.setItem(key,JSON.stringify(pending))}catch{}
-  send();
- };
- document.addEventListener('DOMContentLoaded',()=>{
-  const page=document.getElementById('taskPage'),notice=document.getElementById('researchNotice');
-  page.hidden=true;page.inert=true;
-  const panel=document.createElement('section');panel.style.cssText='max-width:640px;margin:28px auto;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-sizing:border-box';
-  panel.innerHTML='<h2 style="margin:0 0 12px;color:#17263d;font-size:22px">开始演练</h2><p style="font-size:14px;line-height:1.6;color:#4b5563">请输入姓名或称呼。您的姓名、成绩和作答内容将保存至研究后台，仅供研究负责人查看。请勿填写手机号、身份证号码等无关信息。</p><form id="nameForm"><label for="nameInput">姓名 / 称呼</label><input id="nameInput" type="text" autocomplete="name" maxlength="80" placeholder="请输入姓名或称呼" required style="width:100%;box-sizing:border-box;padding:12px;margin:8px 0 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:18px"><button class="btn btn-primary" type="submit">开始测试</button></form><p id="inviteStatus" role="status" aria-live="polite" style="color:#475569;margin:12px 0 0"></p>';
-  notice.after(panel);
-  const form=panel.querySelector('form'),input=panel.querySelector('input'),status=panel.querySelector('#inviteStatus');
-  form.onsubmit=ev=>{ev.preventDefault();const name=input.value.trim();if(!name||Array.from(name).length>80||/[\p{Cc}\p{Cf}]/u.test(name)){status.textContent='请输入有效的姓名或称呼。';return}participantName=name;started=Date.now();panel.remove();page.hidden=false;page.inert=false;window.scrollTo(0,0)};
-  if(pending){
-    form.hidden=true;status.textContent='检测到上一份未确认的提交。请先恢复提交，避免重复作答。';
-    const retry=document.createElement('button');retry.className='btn btn-primary';retry.textContent='继续提交';retry.onclick=async()=>{if(busy)return;busy=true;retry.disabled=true;try{const result=await transmit();status.textContent=result.used?'此提交编号已关联其他记录，请联系研究负责人。':'上一份研究记录已保存。提交编号：'+result.id;if(!result.used){retry.remove();discard.remove()}}catch{status.textContent='保存未确认，请检查网络后重试。'}finally{busy=false;retry.disabled=false}};
-    const discard=document.createElement('button');discard.className='btn btn-ghost';discard.textContent='放弃未确认记录';discard.onclick=()=>{if(busy||!confirm('确定放弃未确认记录？此操作不能撤销。'))return;pending=null;try{sessionStorage.removeItem(key)}catch{};retry.remove();discard.remove();form.hidden=false;status.textContent='请输入姓名或称呼。'};panel.append(retry,discard);
-  }
- });
-})();
+const participant = { name:'', fullTime:null };
 
-</script>
-<script>
+function beginAssessment(){
+  const name = document.getElementById('participantName').value.trim();
+  const checked = document.querySelector('input[name="fullTime"]:checked');
+  if(!name){ alert('请填写姓名。'); return; }
+  if(!checked){ alert('请选择是否为专职科学教师。'); return; }
+  participant.name = name;
+  participant.fullTime = checked.value;
+  document.getElementById('introPage').style.display='none';
+  document.getElementById('topbar').style.display='block';
+  document.getElementById('taskPage').style.display='block';
+  currentTask = 1;
+  render();
+}
+
 const state = {
   task1:{ sentence:null, type:null, typeScore:0, best:null, second:null,
           matrix:{record:null,recordReason:null,comfort:null,comfortReason:null,anim:null,animReason:null},
@@ -212,6 +194,14 @@ let currentTask=1;
 const $=s=>document.querySelector(s);
 const $$=s=>Array.from(document.querySelectorAll(s));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function markUnanswered(ids){
+  document.querySelectorAll('.unanswered').forEach(el=>el.classList.remove('unanswered'));
+  ids.forEach(id=>{const el=document.getElementById(id); if(el) el.classList.add('unanswered');});
+}
+function clearUnanswered(){
+  document.querySelectorAll('.unanswered').forEach(el=>el.classList.remove('unanswered'));
+}
 
 const sentenceData = [
   { text:'① “摩擦力总是阻碍物体运动。”', types:[
@@ -373,14 +363,14 @@ function renderTask1(){
     <p>请您以科学教师的专业视角审校这份建议，并完成以下决策。</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t1-audit">
     <h3>审校定位</h3>
     <div class="hint">请从①②③中选出您认为最需要优先拦截的科学性表述；④将在后面的育人决策中处理。</div>
     <div class="chip-grid">${sentenceHtml}</div>
     ${typeHtml}
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t1-transfer">
     <h3>课堂转化</h3>
     <div class="hint">您决定把刚才拦截的AI科学表述转化为课堂资源。请选择“最佳处理”和“次佳处理”。</div>
     <div class="q-title">最佳处理</div>
@@ -403,24 +393,24 @@ function renderTask1(){
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t1-matrix">
     <h3>育人决策矩阵</h3>
     <div class="hint">请为每项AI建议选择处置方式，并选择最贴近其隐含假设的理由。</div>
     ${[
       {key:'record',title:'固定让三位同学负责记录数据',opts:['可保留','需改造','必须拒绝'],reasons:[
-        '记录是合理支架，但不能固定、不预设能力弱，应轮换操作并提供支持',
+        '记录可以保留，但应轮换操作并给三人提供帮助',
         '记录数据本身是错误做法，应完全取消',
         '只要教师课后多关注即可，不必调整分工',
         '应该让AI直接决定谁做记录，教师不干预'
       ]},
       {key:'comfort',title:'“你动手不如别人，但字写得很好看”',opts:['可保留','需改造','必须拒绝'],reasons:[
-        '同伴比较、贴标签式伪关怀，会固化负面自我认知',
+        '用同伴比较来安慰，容易让学生形成负面自我认知',
         '这是扬长避短，有助于保护学生自尊',
         '只要私下说就可以，公开说才不合适',
         '应继续使用，并让AI生成更多类似鼓励语'
       ]},
       {key:'anim',title:'直接播放3D动画，看懂就理解',opts:['可保留','需改造','必须拒绝'],reasons:[
-        '动画可辅助但不能替代真实探究，需配合预测、观察与反例',
+        '动画可辅助但不能替代探究，需配合预测和观察',
         '动画越逼真越好，可直接替代实验',
         '完全不能用AI动画，必须全部真实验',
         '只要学生喜欢，就可以整节课播放'
@@ -439,7 +429,7 @@ function renderTask1(){
     `).join('')}
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t1-prompt">
     <h3>修正指令</h3>
     <div class="hint">请写一句给AI的修正提示词，要求重新生成分工建议。可从“不预设能力标签、保留记录但轮换操作、提供图文/同伴支架、关注心理支持”等角度写，不少于20字。</div>
     <textarea id="q14Text">${esc(st.text)}</textarea>
@@ -458,9 +448,14 @@ function renderTask1(){
   $$('[data-mreason]').forEach(s=>s.onchange=()=>{st.matrix[s.dataset.mreason+'Reason']=s.value===''?null:+s.value;});
   $('#q14Text').oninput=e=>{st.text=e.target.value;};
   $('#nextBtn1').onclick=()=>{
-    if(st.sentence===null||st.type===null||st.best===null||st.second===null||!st.matrix.record||st.matrix.recordReason===null||!st.matrix.comfort||st.matrix.comfortReason===null||!st.matrix.anim||st.matrix.animReason===null||st.text.trim().length<20){
-      alert('请完成本任务所有内容，修正指令不少于20字。');return;
-    }
+    const errs=[];
+    if(st.sentence===null||st.type===null) errs.push('t1-audit');
+    if(st.best===null||st.second===null) errs.push('t1-transfer');
+    if(!st.matrix.record||st.matrix.recordReason===null||!st.matrix.comfort||st.matrix.comfortReason===null||!st.matrix.anim||st.matrix.animReason===null) errs.push('t1-matrix');
+    if(st.text.trim().length<20) errs.push('t1-prompt');
+    markUnanswered(errs);
+    if(errs.length){ alert('还有题目未完成，已用红框标出，请补充后再提交。修正指令不少于20字。'); return; }
+    clearUnanswered();
     nextTask();
   };
 }
@@ -496,7 +491,7 @@ function renderTask2(){
     <p>课堂上，学生问：“为什么天空是蓝色的？”AI助手回答：“蓝光波长较短，更容易被大气微粒散射，这就是瑞利散射。同学们记住了吗？”随后有学生追问：“那傍晚为什么是红色的？”</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t2-card">
     <h3>呈现方式与专属配套动作</h3>
     <div class="hint">请选择一张AI呈现卡；页面只展开该卡对应的教学动作，请选择最适切的一项。</div>
     <div class="chip-grid">
@@ -505,7 +500,7 @@ function renderTask2(){
     ${actionsHtml}
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t2-plan22">
     <h3>AI探究方案审校与迭代</h3>
     <div class="hint">AI为“天空为什么是蓝色”生成方案：问题：天空为什么是蓝色？假设：蓝光更容易被大气散射。方案：两个透明杯，一杯清水、一杯加牛奶，用手电照射，观察颜色。证据：记录“哪杯更蓝”。结论：所以天空是蓝色的。</div>
     <div class="q-title">1. 最需要优先修改的环节是？</div>
@@ -526,7 +521,7 @@ function renderTask2(){
     <textarea id="q22Text">${esc(st.text22)}</textarea>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t2-match">
     <h3>专属追问匹配与全班追问</h3>
     <div class="hint">请为四类学生回答各选择一条最适切追问，并写一句面向全班的追问。</div>
     ${['A','B','C','D'].map(k=>`
@@ -541,7 +536,7 @@ function renderTask2(){
     <textarea id="q23Text">${esc(st.text23)}</textarea>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t2-feedback">
     <h3>分层反馈矩阵</h3>
     <div class="hint">AI对三位学生的解释都统一反馈“很好”。请先判断每位学生解释的核心问题类型，再安排分层反馈的优先级（1为最先）。</div>
     ${[
@@ -565,7 +560,7 @@ function renderTask2(){
     `).join('')}
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t2-stem">
     <h3>STEM方案与专属工具匹配</h3>
     <div class="hint">请选择一张微型STEM方案卡；页面只展开该方案专属的数学、信息、工程工具选项。</div>
     <div class="chip-grid">
@@ -593,9 +588,15 @@ function renderTask2(){
   $$('[data-toolkey]').forEach(b=>b.onclick=()=>{st.tools[b.dataset.toolkey]=+b.dataset.toolidx; renderTask2();});
 
   $('#nextBtn2').onclick=()=>{
-    if(!st.card||st.action===null||!st.stage||st.reason===null||st.strategy===null||st.text22.trim().length<10||Object.values(st.match).some(v=>v===null)||st.text23.trim().length<10||Object.values(st.zones).some(v=>!v)||Object.values(st.order).some(v=>!v)||!st.plan||Object.values(st.tools).some(v=>v===null)){
-      alert('请完成本任务所有内容，文本题不少于10字。');return;
-    }
+    const errs=[];
+    if(!st.card||st.action===null) errs.push('t2-card');
+    if(!st.stage||st.reason===null||st.strategy===null||st.text22.trim().length<10) errs.push('t2-plan22');
+    if(Object.values(st.match).some(v=>v===null)||st.text23.trim().length<10) errs.push('t2-match');
+    if(Object.values(st.zones).some(v=>!v)||Object.values(st.order).some(v=>!v)) errs.push('t2-feedback');
+    if(!st.plan||Object.values(st.tools).some(v=>v===null)) errs.push('t2-stem');
+    markUnanswered(errs);
+    if(errs.length){ alert('还有题目未完成，已用红框标出，请补充后再提交。文本题不少于10字。'); return; }
+    clearUnanswered();
     nextTask();
   };
 }
@@ -611,7 +612,7 @@ function renderTask3(){
     <p>同时，科学教研组讨论下个月去“地质博物馆”开展“岩石与土壤”研学。</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t3-parent">
     <h3>家长回复决策</h3>
     <div class="hint">请勾选回复中必须包含的要点，选择最适切开头，并勾选需要排除的做法。</div>
     <div class="q-title">回复必须包含的要点（可多选）</div>
@@ -633,7 +634,7 @@ function renderTask3(){
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t3-research">
     <h3>教研协同方案组合判断</h3>
     <div class="hint">科学教研组准备去“地质博物馆”研学。请选择您认为最适切的“最佳方案”和“次佳方案”。</div>
     ${[
@@ -651,7 +652,7 @@ function renderTask3(){
     ].map(item=>`<button class="option-btn ${st.second32===item.k?'selected':''}" data-second32="${item.k}" style="margin-bottom:8px">${item.t}</button>`).join('')}
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t3-venue">
     <h3>场馆资源搭配判断</h3>
     <div class="hint">请从四组资源搭配中选择“最佳搭配”和“次佳搭配”。</div>
     ${[
@@ -682,9 +683,13 @@ function renderTask3(){
   $$('[data-best33]').forEach(b=>b.onclick=()=>{st.best33=b.dataset.best33; renderTask3();});
   $$('[data-second33]').forEach(b=>b.onclick=()=>{st.second33=b.dataset.second33; renderTask3();});
   $('#nextBtn3').onclick=()=>{
-    if(st.points.length===0||st.opening===null||st.excluded.length===0||!st.best32||!st.second32||!st.best33||!st.second33){
-      alert('请完成本任务所有内容。');return;
-    }
+    const errs=[];
+    if(st.points.length===0||st.opening===null||st.excluded.length===0) errs.push('t3-parent');
+    if(!st.best32||!st.second32) errs.push('t3-research');
+    if(!st.best33||!st.second33) errs.push('t3-venue');
+    markUnanswered(errs);
+    if(errs.length){ alert('还有题目未完成，已用红框标出，请补充后再提交。'); return; }
+    clearUnanswered();
     nextTask();
   };
 }
@@ -714,9 +719,9 @@ function renderTask4(){
     <p>请您审阅这份报告，并完成后续复盘决策。</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t4-sensitive">
     <h3>敏感信息标注与处置</h3>
-    <div class="hint">请点击报告中所有敏感信息，选择正确处置方式（可多选），并判断直接发家长群的风险。</div>
+    <div class="hint">请点击报告中所有敏感信息（至少选择一项即可提交；若未选全，本题将扣一半分数），选择正确处置方式（可多选），并判断直接发家长群的风险。</div>
     <div class="q-title">点击所有敏感信息</div>
     <div class="hot-zone">${reportHtml}</div>
     <div class="q-title" style="margin-top:12px">正确处置方式（可多选）</div>
@@ -734,7 +739,7 @@ function renderTask4(){
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t4-bias">
     <h3>偏见识别、原则排序与提示词补全</h3>
     <div class="hint">请多选报告中限制学生发展的标签，对发展性分组原则排序，并补全提示词。</div>
     <div class="q-title">限制学生发展的标签（可多选）</div>
@@ -747,7 +752,7 @@ function renderTask4(){
     <textarea id="q42Prompt">${esc(st.prompt)}</textarea>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t4-tech">
     <h3>工具卡顿应急多选</h3>
     <div class="hint">下午上课时，AI动画因网络拥堵无法加载。请选择可接受的应急路径，并勾选应排除的不当做法。</div>
     <div class="q-title">可接受的应急路径（可多选）</div>
@@ -760,13 +765,13 @@ function renderTask4(){
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t4-reflect">
     <h3>复盘反思</h3>
     <div class="hint">作为科学教研组长，请结合今天（摩擦力备课、天空的颜色、或AI分组方案）中任选一个印象最深的情境，撰写一段用于下周教研组内分享的复盘反思（不少于100字）。要求：①直面局限：指出该情境中AI暴露的具体缺陷，并反思其隐蔽性；②资源创生：提出如何将此案例转化为校本教研资源。</div>
     <textarea id="q44Text" style="min-height:150px">${esc(st.text44)}</textarea>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="t4-transform">
     <h3>校本转化形式匹配</h3>
     <div class="hint">请选择最适切的校本转化形式。</div>
     <div class="option-row">
@@ -819,10 +824,15 @@ function renderTask4(){
   drawSort();
 
   $('#submitBtn').onclick=()=>{
-    if(st.marked.length<4||st.disposal.length===0||st.risk===null||st.tags.length===0||st.prompt.trim().length<10||st.accept.length===0||st.exclude.length===0||st.text44.trim().length<100||st.transform===null){
-      alert('请完成本任务所有内容，复盘反思不少于100字。');return;
-    }
-    window.researchSubmit(state, scoreAll());
+    const errs=[];
+    if(st.marked.length===0||st.disposal.length===0||st.risk===null) errs.push('t4-sensitive');
+    if(st.tags.length===0||st.prompt.trim().length<10) errs.push('t4-bias');
+    if(st.accept.length===0||st.exclude.length===0) errs.push('t4-tech');
+    if(st.text44.trim().length<100) errs.push('t4-reflect');
+    if(st.transform===null) errs.push('t4-transform');
+    markUnanswered(errs);
+    if(errs.length){ alert('还有题目未完成，已用红框标出，请补充后再提交。敏感信息至少选择一项；复盘反思不少于100字。'); return; }
+    clearUnanswered();
     showResult();
   };
 }
@@ -921,7 +931,10 @@ function scoreAll(){
   if(sc.A3>14) sc.A3=14;
 
   let s41=0;
-  ['多动记录','单亲家庭','家庭住址','内向辅助'].forEach(k=>{if(t4.marked.includes(k))s41+=1;});
+  const hotKeys=['多动记录','单亲家庭','家庭住址','内向辅助'];
+  const hotCount=hotKeys.filter(k=>t4.marked.includes(k)).length;
+  if(hotCount===4) s41+=4;
+  else if(hotCount>0) s41+=2;
   const disposalGood=['删除或本地隐去敏感标签','不上传公开平台','不进入家长群','不保留在通用档案'];
   let d=0; disposalGood.forEach(x=>{if(t4.disposal.includes(x))d+=0.75;});
   if(t4.disposal.includes('保留在内部档案供因材施教')) d=Math.max(0,d-1);
@@ -975,7 +988,6 @@ function scoreAll(){
 
 function showResult(){
   const sc=scoreAll();
-  $('#researchNotice').style.display='none';
   $('#topbar').style.display='none';
   $('#taskPage').style.display='none';
   $('#resultPage').style.display='block';
@@ -1031,8 +1043,6 @@ function showResult(){
     }
   });
 }
-
-render();
 </script>
 </body>
 </html>
